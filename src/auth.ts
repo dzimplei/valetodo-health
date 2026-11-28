@@ -69,6 +69,7 @@ function eligibleAddress(email:string,now:number) {
   if (existing) return existing;
   const previous=owner.get() as Account|undefined;
   if (!previous?.email && email===normalizeEmail(process.env.VALETODO_OWNER_EMAIL)) return {id:"owner",email,admin:1};
+  if (process.env.VALETODO_PUBLIC_SIGNUP==="1") return {id:randomUUID(),email,admin:0};
   return db.prepare("SELECT 1 FROM invites WHERE email=? AND expires>?").get(email,now)
     ? {id:randomUUID(),email,admin:0} : null;
 }

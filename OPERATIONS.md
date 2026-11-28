@@ -6,14 +6,24 @@ Keep service credentials in the deployment environment. `VALETODO_STATE` sets th
 
 ## Sign-in and source connections
 
-- **Resend** requires `VALETODO_RESEND_API_KEY`, restricted to sending on the verified domain, and `VALETODO_RESEND_FROM`. Set `VALETODO_OWNER_EMAIL` for first owner sign-in. The owner can invite other accounts from Connections.
+- **Resend** requires `VALETODO_RESEND_API_KEY`, restricted to sending on the verified domain, and `VALETODO_RESEND_FROM`. Set `VALETODO_PUBLIC_SIGNUP=1` to let anyone create a separate account after verifying their email and accepting the privacy notice. `VALETODO_OWNER_EMAIL` optionally grants administrator access to a specific verified address. An administrator can invite accounts when public signup is disabled.
 - **Google** uses `VALETODO_GOOGLE_CLIENT_ID` and `VALETODO_GOOGLE_CLIENT_SECRET`. Register the two callback paths, `/inbox/google/callback/calendar` and `/inbox/google/callback/gmail`, on the configured public origin. Enable the Calendar API for calendar detection. Enable the Gmail API, meet the applicable Google restricted-scope requirements, and set `VALETODO_GMAIL_ENABLED=1` to offer Gmail. Use `VALETODO_GOOGLE_OWNER_ONLY=1` to limit OAuth during a pilot.
 - **Apple Pay** uses the iPhone Shortcuts Transaction trigger and a scoped token created in Connections. Use the connection's test signal before finishing setup. Web push devices subscribe individually. On iPhone, add Valetodo to the Home Screen before subscribing.
 - **Provider portals** for Vhi, Laya, Irish Life Health and Revenue are linked from Connections and `/inbox/portals`. The optional `VALETODO_PRIVATE_BROWSER=1` owner pilot requires the Linux browser broker under `provider-browser/`. Saving a browser stores its approved-domain cookies under the account key. Session cookies are reusable for up to 24 hours, subject to the provider’s own expiry. Direct Revolut Open Banking and WhatsApp ingestion are pending.
 
+On Oracle Linux, prepare the broker’s Chromium seccomp profile from Podman’s installed profile. Chromium uses `chroot` inside its own user namespace to start its sandbox. The worker continues to run with all container capabilities dropped.
+
+```sh
+jq '(.syscalls[] | select(.names | index("chroot")) | .names) |= map(select(. != "chroot"))
+  | .syscalls |= map(select(.names | length > 0))
+  | .syscalls += [{"names":["chroot"],"action":"SCMP_ACT_ALLOW","args":[]}]' \
+  /usr/share/containers/seccomp.json > chromium-seccomp.json
+sudo install -m 0644 chromium-seccomp.json /srv/valetodo-browser/chromium-seccomp.json
+```
+
 ## Claim runner
 
-The signed-in owner can run a synthetic browser claim at `/inbox/claim-demo`. The configured model operates the bundled sample insurer in a separate Linux Chromium worker. The page shows the live browser and its confirmation, settlement, and balance. The worker uses an empty network allowlist and writes no real visit, claim, or tax record.
+Signed-in users with access to the private browser and model can run a synthetic browser claim at `/inbox/claim-demo`. The configured model operates the bundled sample insurer in a separate Linux Chromium worker. The page shows the live browser and its confirmation, settlement, and balance. The worker uses an empty network allowlist and writes no real visit, claim, or tax record.
 
 For a real visit, **Open insurer with receipt** opens the account's private browser. **Attach Valetodo receipt** transfers the selected original to the provider's upload field. The transfer reads the encrypted account-scoped receipt and hands Chromium the bytes in memory. The visit and selected receipt must belong to the signed-in account.
 
