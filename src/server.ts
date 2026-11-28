@@ -19,7 +19,7 @@ import { maximumBytes, uploadedScreenshot } from "./receipt-file";
 import { mailIcon, salusBrand, testSetupIcon } from "./salus-html";
 import { publicOrigin as origin } from "./origin";
 import { clearGoogleSignIn, finishGoogleSignIn, googleSignInReady, startGoogleSignIn } from "./google-signin";
-import { connectNativeCopilot, disconnectNativeCopilot, nativeCopilotEnabled } from "./copilot-session";
+import { connectNativeCopilot, disconnectNativeCopilot, nativeCopilotEnabled, nativeCopilotReady } from "./copilot-session";
 
 const port = Number(process.env.PORT || 5292);
 const prefix = "/inbox";
@@ -188,12 +188,15 @@ const server = createServer(async (req, res) => {
     }
     if (path==="/signin/google/start" && req.method==="POST") {
       if (headers.get("Origin")!==origin || !headers.get("Content-Type")?.startsWith("application/json")) return json(res,403,{error:"Start Google sign-in from Salus."});
-      const login=startGoogleSignIn((await request.json())?.consent);
+      const data=await request.json();
+      const login=startGoogleSignIn(data?.consent,data?.next);
       return login ? json(res,200,{target:login.target},{"Set-Cookie":login.cookie}) : json(res,409,{error:"Review the privacy notice before signing in with Google."});
     }
     if (path==="/signin/google/callback" && req.method==="GET") {
-      const account=await finishGoogleSignIn(request).catch(()=>null);
-      const next=account ? withTenant(account.id,setupComplete) ? "/inbox" : "/inbox/connections" : "/inbox/setup?google=signin-error";
+      const login=await finishGoogleSignIn(request).catch(()=>null);
+      const account=login?.account;
+      const next=login?.claimDemo ? "/inbox/claim-demo" :
+        account ? withTenant(account.id,setupComplete) ? "/inbox" : "/inbox/connections" : "/inbox/setup?google=signin-error";
       res.writeHead(303,{...security,Location:next,"Set-Cookie":account ? [clearGoogleSignIn,sessionCookie(account)] : clearGoogleSignIn});
       return res.end();
     }
@@ -229,7 +232,8 @@ const server = createServer(async (req, res) => {
       return withTenant(account.id,async()=>{
         if (!demoAvailable()) {
           if (req.method==="POST") return json(res,503,{error:"The Copilot claim runner is unavailable."});
-          return send(res,503,html(`<main class="app salus-shell salus-narrow"><header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header><section class="detail flow-card"><h1>Test claim</h1><p>Connect your Copilot account to run a claim through the sample insurer.</p><a class="primary flow-button" href="/inbox/connections#copilot-connection">Connect Copilot</a> <a class="secondary flow-button" href="/inbox/test-setup">Load test setup</a></section></main>`),"text/html; charset=utf-8");
+          const needsCopilot=nativeCopilotEnabled() && !nativeCopilotReady();
+          return send(res,needsCopilot?200:503,html(`<main class="app salus-shell salus-narrow"><header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header><section class="detail flow-card"><h1>Try a claim with Copilot</h1>${needsCopilot ? '<p>Connect GitHub Copilot to run the receipt agent against the sample insurer.</p><a class="primary flow-button" href="/inbox/connections?next=claim-demo#copilot-connection">Connect Copilot</a>' : '<p>The test claim runner is temporarily unavailable.</p>'} <a class="secondary flow-button" href="/inbox/test-setup">Back to test setup</a></section></main>`),"text/html; charset=utf-8");
         }
         if (req.method==="GET") return send(res,200,html(`
 <main class="app salus-shell salus-demo"><header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header>

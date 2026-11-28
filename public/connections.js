@@ -228,7 +228,11 @@ if (copilotForm) {
     result.textContent="Checking Copilot…";
     try {
       await send(type,fields);
-      location.reload();
+      if (type==="connect-copilot" && new URLSearchParams(location.search).get("next")==="claim-demo") {
+        location.assign("/inbox/claim-demo");
+      } else {
+        location.reload();
+      }
     } catch (error) {
       result.textContent=error.message;
       buttons.forEach(button=>button.disabled=false);

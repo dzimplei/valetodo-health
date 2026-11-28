@@ -92,7 +92,8 @@ googleButton?.addEventListener("click", async () => {
   googleButton.disabled=true;
   status.textContent="";
   try {
-    const {target}=await submit("google/start",{consent});
+    const next=new URLSearchParams(location.search).get("next");
+    const {target}=await submit("google/start",{consent,next});
     location.assign(target);
   } catch (error) {
     status.textContent=error.message;

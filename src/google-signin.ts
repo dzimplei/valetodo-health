@@ -16,10 +16,11 @@ const signedState=(value:string)=>createHmac("sha256",signingKey).update(value).
 export const googleSignInReady=Boolean(client && clientSecret && process.env.VALETODO_GOOGLE_SIGNIN==="1");
 export const clearGoogleSignIn=cookieName+"="+cookieFlags+"; Max-Age=0";
 
-export function startGoogleSignIn(consent:unknown) {
+export function startGoogleSignIn(consent:unknown,next:unknown) {
   if (!googleSignInReady || consent !== privacyVersion) return null;
   const state=secret(), nonce=secret(), verifier=secret();
-  const payload=Buffer.from(JSON.stringify({state,nonce,verifier,expires:Date.now()+600_000,consent})).toString("base64url");
+  const afterSignIn=next==="claim-demo" ? next : undefined;
+  const payload=Buffer.from(JSON.stringify({state,nonce,verifier,expires:Date.now()+600_000,consent,afterSignIn})).toString("base64url");
   const parameters=new URLSearchParams({client_id:client!, redirect_uri:callback,response_type:"code",
     scope:"openid email",state,nonce,code_challenge:createHash("sha256").update(verifier).digest("base64url"),
     code_challenge_method:"S256",prompt:"select_account"});
@@ -34,7 +35,7 @@ export async function finishGoogleSignIn(request:Request) {
   const [payload,signature]=cookie?.split(".")??[];
   if (!payload || payload.length>2048 || !signature || !/^[\w-]{43}$/.test(signature) ||
       !timingSafeEqual(Buffer.from(signature),Buffer.from(signedState(payload)))) return null;
-  const {state,nonce,verifier,expires,consent}=JSON.parse(Buffer.from(payload,"base64url").toString("utf8"));
+  const {state,nonce,verifier,expires,consent,afterSignIn}=JSON.parse(Buffer.from(payload,"base64url").toString("utf8"));
   const args=new URL(request.url).searchParams;
   const code=args.get("code");
   if (expires<Date.now() || state!==args.get("state") || !code || code.length>2048) return null;
@@ -55,5 +56,6 @@ export async function finishGoogleSignIn(request:Request) {
       (identity.azp!==undefined && identity.azp!==client)) return null;
   const domain=email.split("@")[1];
   if (domain!=="gmail.com" && domain!==identity.hd) return null;
-  return signInWithGoogle(identity.sub,email,consent);
+  const account=signInWithGoogle(identity.sub,email,consent);
+  return account ? {account,claimDemo:afterSignIn==="claim-demo"} : null;
 }

@@ -131,6 +131,7 @@ export default function App() {
         <div className="flex items-center gap-2"><a href="/inbox/setup" className="text-sm font-semibold text-teal-800 underline">Exit test setup</a><button aria-label="More" onClick={() => setTab('more')} className="rounded-full p-2 text-stone-500 hover:bg-stone-200/60"><Settings size={20} /></button></div>
       </header>
       <main key={tab} className="rise flex-1 overflow-y-auto px-5 pb-28">
+        {tab === 'home' && <a href="/inbox/claim-demo" className="no-print mb-3 inline-flex items-center gap-2 rounded-xl bg-teal-50 px-4 py-2.5 text-sm font-semibold text-teal-900 hover:bg-teal-100"><FileText size={16} aria-hidden="true" />Try a claim with Copilot</a>}
         {tab === 'home' && <HomeView c={c} />}
         {tab === 'add' && <AddView c={c} />}
         {tab === 'ledger' && <LedgerView c={c} />}
