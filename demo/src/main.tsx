@@ -1,20 +1,23 @@
 import { createRoot } from 'react-dom/client'
-import { SalusBrand } from '../../src/salus-ui'
+import { Button } from '@astryxdesign/core/Button'
+import { Card } from '@astryxdesign/core/Card'
+import { Heading } from '@astryxdesign/core/Text'
+import { SalusBrand, SalusTheme } from '../../src/salus-ui'
 import sampleReceipt from './assets/physio.png?inline'
 
 createRoot(document.getElementById('root')!).render(
-  <main className="app receipt-app">
+  <SalusTheme><main className="app receipt-app">
     <header className="receipt-header"><SalusBrand/><a href="/inbox/setup">Exit test setup</a></header>
-    <div className="receipt-heading">
-      <h1>Test receipts</h1>
-      <a className="primary flow-button" href="/inbox/claim-demo">Try a test receipt</a>
-    </div>
-    <section className="receipt-panel">
-      <h2>Sample receipt</h2>
+    <header className="receipt-heading">
+      <Heading level={1}>Test receipts</Heading>
+      <Button label="Try a test receipt" variant="primary" size="lg" href="/inbox/claim-demo"/>
+    </header>
+    <Card className="receipt-panel">
+      <Heading level={2}>Sample receipt</Heading>
       <details className="receipt-options" open={new URLSearchParams(location.search).get('receipt') === 'physio'}>
         <summary>View receipt</summary>
         <img className="sample-receipt-image" src={sampleReceipt} alt="Sample physiotherapy receipt"/>
       </details>
-    </section>
-  </main>,
+    </Card>
+  </main></SalusTheme>,
 )

@@ -1,8 +1,19 @@
-import { createElement } from "react";
+import { createElement, type InputHTMLAttributes } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { Button, type ButtonProps } from "@astryxdesign/core/Button";
+import { TextInput, type TextInputProps } from "@astryxdesign/core/TextInput";
 import { FlaskConical, Mail } from "lucide-react";
 import { SalusBrand } from "./salus-ui";
 
 export const salusBrand=renderToStaticMarkup(createElement(SalusBrand));
-export const mailIcon=renderToStaticMarkup(createElement(Mail,{size:18,"aria-hidden":true}));
-export const testSetupIcon=renderToStaticMarkup(createElement(FlaskConical,{size:18,"aria-hidden":true}));
+export const mailIcon=createElement(Mail,{size:18,"aria-hidden":true});
+export const testSetupIcon=createElement(FlaskConical,{size:18,"aria-hidden":true});
+
+export function renderButton(props:ButtonProps) {
+  return renderToStaticMarkup(createElement(Button,{size:"lg",...props}));
+}
+
+type ServerTextInput = Omit<TextInputProps,"value"> & Pick<InputHTMLAttributes<HTMLInputElement>,"required"|"pattern"|"maxLength">;
+export function renderTextInput(props:ServerTextInput) {
+  return renderToStaticMarkup(createElement(TextInput,{value:"",size:"lg",...props}));
+}

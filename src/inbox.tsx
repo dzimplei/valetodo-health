@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Text";
 import { SalusBrand } from "./salus-ui";
 import type { Insurer } from "./insurers";
 import type { CopilotTrace } from "./copilot-session";
@@ -91,10 +93,10 @@ export default function Inbox() {
   const receipts = data?.visits.filter(visit => visit.status !== "dismissed") ?? [];
   return <main className="app receipt-app">
     <ReceiptHeader/>
-    <div className="receipt-heading">
-      <h1>Receipts</h1>
-      <a className="primary flow-button" href="/inbox/receipt">Add receipt</a>
-    </div>
+    <header className="receipt-heading">
+      <Heading level={1}>Receipts</Heading>
+      <Button label="Add receipt" variant="primary" size="lg" href="/inbox/receipt"/>
+    </header>
     {error && <p className="error" role="alert">{error}</p>}
     {!data && !error && <p className="meta" role="status">Loading receipts…</p>}
     {data && receipts.length === 0 && <p className="meta">No receipts yet.</p>}

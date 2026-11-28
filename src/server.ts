@@ -18,7 +18,7 @@ import { attachClaimReceipt, demoAvailable, runClaimDemo } from "./claims";
 import { runRevenueDemo } from "./revenue-claims";
 import { saveDemoActivity } from "./agent-activity";
 import { maximumBytes, uploadedScreenshot } from "./receipt-file";
-import { mailIcon, salusBrand, testSetupIcon } from "./salus-html";
+import { mailIcon, salusBrand, testSetupIcon, renderButton, renderTextInput } from "./salus-html";
 import { publicOrigin as origin } from "./origin";
 import { clearGoogleSignIn, finishGoogleSignIn, googleSignInReady, startGoogleSignIn } from "./google-signin";
 
@@ -26,6 +26,7 @@ const port = Number(process.env.PORT || 5292);
 const prefix = "/inbox";
 const assetRoot = new URL("./public/", import.meta.url);
 const assets = new Map([
+  ["/astryx.css", "text/css; charset=utf-8"],
   ["/app.css", "text/css; charset=utf-8"],
   ["/app.js", "application/javascript; charset=utf-8"],
   ["/auth.js", "application/javascript; charset=utf-8"],
@@ -113,18 +114,18 @@ function streamDemoBrowser(target:"demo"|"demo-revenue",res:ServerResponse) {
 }
 
 function html(content: string, scripts = "") {
-  return `<!doctype html><html lang="en-IE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Salus Health</title><link rel="manifest" href="/inbox/manifest.webmanifest"><link rel="apple-touch-icon" href="/inbox/icon-192.png?v=salus"><link rel="icon" href="/inbox/favicon.svg?v=salus" type="image/svg+xml"><link rel="stylesheet" href="/inbox/app.css"></head><body>${content}${scripts}</body></html>`;
+  return `<!doctype html><html lang="en-IE" data-astryx-theme="neutral" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Salus Health</title><link rel="manifest" href="/inbox/manifest.webmanifest"><link rel="apple-touch-icon" href="/inbox/icon-192.png?v=salus"><link rel="icon" href="/inbox/favicon.svg?v=salus" type="image/svg+xml"><link rel="stylesheet" href="/inbox/astryx.css"><link rel="stylesheet" href="/inbox/app.css"></head><body>${content}${scripts}</body></html>`;
 }
 
 function authPage(signingOut = false, setup = false) {
-  if (signingOut) return html('<main class="app auth"><section class="detail auth-card"><h1>Sign out</h1><form id="logout" method="post" action="/inbox/signout" class="form"><button class="primary">Sign out</button><a href="/inbox">Cancel</a></form></section></main>',
+  if (signingOut) return html(`<main class="app auth"><section class="detail auth-card"><h1>Sign out</h1><form id="logout" method="post" action="/inbox/signout" class="form">${renderButton({label:"Sign out",variant:"primary",type:"submit"})}<a href="/inbox">Cancel</a></form></section></main>`,
     '<script type="module" src="/inbox/signout.js"></script>');
   const content=`<h1 id="signin-heading">Sign in</h1>
-<form id="request-code" method="post" action="/inbox/signin/code" class="form"><label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label><button class="primary auth-action">${mailIcon}Email me a code</button></form>
-<form id="verify-code" method="post" action="/inbox/signin/verify" class="form" hidden><label>Sign-in code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="primary">Verify code</button><button type="button" id="change-email" class="flow-text-button">Use another email or request a new code</button></form>
+<form id="request-code" method="post" action="/inbox/signin/code" class="form">${renderTextInput({label:"Email",id:"sign-in-email",htmlName:"email",type:"email",autoComplete:"username",maxLength:254,required:true})}${renderButton({label:"Email me a code",icon:mailIcon,variant:"primary",type:"submit"})}</form>
+<form id="verify-code" method="post" action="/inbox/signin/verify" class="form" hidden>${renderTextInput({label:"Sign-in code",id:"sign-in-code",htmlName:"code",inputMode:"numeric",autoComplete:"one-time-code",pattern:"[0-9]{6}",maxLength:6,required:true})}${renderButton({label:"Verify code",variant:"primary",type:"submit"})}<button type="button" id="change-email" class="flow-text-button">Use another email or request a new code</button></form>
 <p id="auth-status" role="status" class="meta"></p>
 ${googleSignInReady ? '<button type="button" class="secondary auth-action" id="google-signin"><img src="/inbox/connector-icons/google.png" width="18" alt="">Sign in with Google</button>' : ""}
-<a class="secondary auth-action" href="/inbox/test-setup">${testSetupIcon}Skip and load test setup</a>
+${renderButton({label:"Skip and load test setup",href:"/inbox/test-setup",icon:testSetupIcon})}
 <a id="privacy-review" href="/inbox/privacy">Privacy and consent</a>`;
   return html(`<main class="app salus-shell flow-auth"${setup?' data-auth-next="connections"':""}><header class="topbar">${salusBrand}</header>
 <section class="detail flow-card auth-card" aria-labelledby="signin-heading">${content}</section></main>${privacyDialog(false,true)}`, '<script type="module" src="/inbox/auth.js"></script>');
@@ -173,7 +174,8 @@ const server = createServer(async (req, res) => {
       const valid=receiveStripeWebhook(raw,typeof signature==="string"?signature:undefined);
       return json(res,valid?200:400,valid?{received:true}:{error:"Invalid Stripe signature."});
     }
-    const type = assets.get(path);
+    const font = /^\/fonts\/figtree-latin(?:-ext)?-(?:400|500|600|700)-normal-[A-Z0-9]{8}\.woff2$/.test(path);
+    const type = font ? "font/woff2" : assets.get(path);
     if (type && (req.method === "GET" || req.method === "HEAD")) {
       return send(res, 200, req.method === "HEAD" ? "" : readFileSync(new URL(path.slice(1), assetRoot)), type);
     }
@@ -267,7 +269,7 @@ const server = createServer(async (req, res) => {
 <form id="sample-claim" class="form" method="post" action="/inbox/claim-demo"${guest?' data-guest':' enctype="multipart/form-data"'}>
 ${guest ? '<p class="meta">Use a built-in test receipt to try the sample insurer and Revenue.</p>'
   : '<label>Receipt image <input name="file" type="file" accept="image/png,image/jpeg,image/webp"></label><p class="meta">Use the sample receipt or send a test image to Codex.</p>'}
-<button class="primary">Run test claim</button></form>
+${renderButton({label:"Run test claim",variant:"primary",type:"submit"})}</form>
 <p id="sample-status" role="status" class="meta"></p><div id="sample-outcome" hidden><dl class="facts">
 <div id="sample-copilot-outcome" hidden><dt>Codex session</dt><dd id="sample-copilot"></dd></div>
 <div><dt>Sample claim reference</dt><dd id="sample-reference"></dd></div>

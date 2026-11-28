@@ -6,6 +6,15 @@ const absWorkingDir = fileURLToPath(new URL("../", import.meta.url));
 await Promise.all([
   build({
     absWorkingDir,
+    entryPoints: ["src/astryx.css"],
+    bundle: true,
+    minify: true,
+    loader: { ".woff2": "file" },
+    assetNames: "fonts/[name]-[hash]",
+    outfile: "public/astryx.css",
+  }),
+  build({
+    absWorkingDir,
     entryPoints: ["src/server.ts"],
     bundle: true,
     platform: "node",

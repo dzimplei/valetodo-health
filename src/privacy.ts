@@ -1,3 +1,5 @@
+import { renderButton, salusBrand } from "./salus-html";
+
 export const privacyVersion = "2026-11-28.5";
 
 function privacyDetails() {
@@ -37,7 +39,7 @@ export function privacyDialog(demo = false, testSetup = false) {
 </div></div>
 <form id="privacy-agreement" class="privacy-agreement" hidden>
 <label for="privacy-accept"><input type="checkbox" id="privacy-accept" required><span>${permission}</span></label>
-<div class="actions"><button type="submit" class="primary" id="privacy-continue" disabled>Accept and continue</button><button type="button" class="secondary" id="privacy-decline">Decline</button></div>
+<div class="actions"><button type="submit" class="primary" id="privacy-continue" disabled>Accept and continue</button>${renderButton({label:"Decline",id:"privacy-decline"})}</div>
 <p id="privacy-feedback" role="status" class="meta"></p>
 </form>
 <a class="flow-privacy-link" href="/inbox/privacy" target="_blank" rel="noopener">Read the full privacy notice</a>
@@ -46,13 +48,13 @@ ${testSetup ? '<a class="flow-privacy-link" href="/inbox/test-setup">Skip and lo
 }
 
 export function privacyPage() {
-  return `<main class="app auth privacy-page"><header class="topbar"><a class="brand" href="/inbox"><span class="mark" aria-hidden="true">+</span> Valetodo Health</a></header><section class="detail auth-card"><h1>Privacy and consent</h1><div class="privacy-scroll">${privacyDetails()}</div><p><a href="/inbox/privacy-demo">Try the synthetic demo</a></p></section></main>`;
+  return `<main class="app auth privacy-page"><header class="topbar">${salusBrand}</header><section class="detail auth-card"><h1>Privacy and consent</h1><div class="privacy-scroll">${privacyDetails()}</div><p><a href="/inbox/privacy-demo">Try the synthetic demo</a></p></section></main>`;
 }
 
 export function privacyDemoPage() {
-  return `<main class="app privacy-demo"><header class="topbar"><a class="brand" href="/inbox"><span class="mark" aria-hidden="true">+</span> Valetodo Health</a><a href="/inbox/privacy">Privacy notice</a></header>
+  return `<main class="app privacy-demo"><header class="topbar">${salusBrand}<a href="/inbox/privacy">Privacy notice</a></header>
 <section class="intro"><div><h1>Privacy demo</h1><p>Uses sample receipts and appointments. Changes last until you leave or reload the page.</p></div></section>
-<section id="demo-start" class="detail connection-card"><button type="button" class="primary" id="demo-privacy">Review consent and start</button></section>
+<section id="demo-start" class="detail connection-card">${renderButton({label:"Review consent and start",id:"demo-privacy",variant:"primary"})}</section>
 <section id="demo-records" class="detail connection-card" hidden aria-labelledby="sample-title"><h2 id="sample-title">Sample expense records</h2>
 <label class="demo-toggle"><input type="checkbox" id="demo-family"> Covered family members</label>
 <article class="demo-line"><h3>Sample GP visit</h3><p id="demo-gp"></p><p class="meta">Rule: TCA 1997, section 469. Evidence: sample receipt and insurer settlement.</p>

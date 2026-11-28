@@ -2,7 +2,7 @@ import { request, type IncomingMessage } from "node:http";
 import { createHash } from "node:crypto";
 import { accountId, deletePrivateJson, privateJson, savePrivateJson } from "./storage";
 import { insurerIds, insurers, revenuePortal, type Insurer } from "./insurers";
-import { salusBrand } from "./salus-html";
+import { renderButton, salusBrand } from "./salus-html";
 
 export type Provider = Exclude<Insurer,"other"> | "revenue";
 type BrowserTarget = Provider | "demo" | "demo-revenue";
@@ -179,7 +179,7 @@ export function privateBrowserPage(provider:Provider, attachment?:{visit:string;
   <section id="private-view" class="flow-portal" hidden aria-label="Remote provider browser"><header><p id="private-host"></p><span>Chromium</span></header>
   <div class="private-frame" id="private-frame" tabindex="0" aria-label="Interact with the remote browser"><img id="private-image" alt="Your private provider browser" width="1280" height="800" draggable="false"><textarea id="private-keyboard" aria-label="Type into the selected provider field" autocomplete="off" autocapitalize="off" spellcheck="false" rows="1"></textarea></div></section>
   <aside class="detail flow-card portal-actions"><h1>${name}</h1><p class="meta">${taxVisit?"Review and submit your health-expense claim in myAccount.":"Sign in inside this private browser. Complete any verification requested by the provider."}</p>
-  <div class="actions" id="private-browser-actions"><button type="button" class="primary" id="private-open">${saved?"Open saved session":"Open private browser"}</button><button type="button" class="primary" id="private-save" hidden>Save and close</button></div>
+  <div class="actions" id="private-browser-actions">${renderButton({variant:"primary",id:"private-open",label:saved?"Open saved session":"Open private browser"})}${renderButton({variant:"primary",id:"private-save",label:"Save and close",hidden:true})}</div>
   ${attachment ? '<div class="actions"><button class="primary" id="private-attach" type="button" hidden>Attach Valetodo receipt</button></div>' : ""}
   <div ${manage?"":"hidden"}><button type="button" class="secondary" id="private-close" hidden>Close without saving</button><button type="button" class="secondary" id="private-forget" ${saved?"":"hidden"}>Forget saved session</button><p><a href="${official}" target="_blank" rel="noopener noreferrer">Open official site</a></p></div>
   <p role="status" id="private-status" class="meta"></p><a id="private-existing" class="secondary flow-button" hidden></a></aside>
@@ -196,8 +196,8 @@ export function puterBrowserPage(provider:Provider,origin:string) {
 <div class="flow-columns portal-columns">
   <section class="flow-portal puter-view" id="puter-view" hidden aria-label="Provider sign-in page"><div id="puter-frame"></div></section>
   <aside class="detail flow-card portal-actions"><h1>${name}</h1><p class="meta">Sign in and choose Save and close. Salus can use the saved session to continue on your behalf.</p>
-  <div class="actions"><button type="button" class="primary" id="puter-open">${saved?"Open saved session":"Open provider sign-in"}</button>
-  <button type="button" class="primary" id="puter-save" hidden>Save and close</button><button type="button" class="secondary" id="puter-close" hidden>Close without saving</button></div>
+  <div class="actions">${renderButton({variant:"primary",id:"puter-open",label:saved?"Open saved session":"Open provider sign-in"})}
+  ${renderButton({variant:"primary",id:"puter-save",label:"Save and close",hidden:true})}${renderButton({id:"puter-close",label:"Close without saving",hidden:true})}</div>
   <p role="status" id="puter-status" class="meta"></p>
   <a class="flow-text-button" href="/inbox/private-browser?provider=${provider}&amp;engine=chromium&amp;manage=1">Try another sign-in method</a>
   <p class="meta puter-source"><a href="${origin}/source.tar.gz">Browser.js source</a></p>

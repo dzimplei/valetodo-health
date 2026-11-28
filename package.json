@@ -11,7 +11,10 @@
     "test": "npm run build && python3 tests/billing-smoke.py"
   },
   "dependencies": {
+    "@astryxdesign/core": "0.7.17",
+    "@astryxdesign/theme-neutral": "0.7.17",
     "@mercuryworkshop/wisp-js": "0.4.1",
+    "@stylexjs/stylex": "0.19.2",
     "jose": "6.2.6",
     "lucide-react": "0.460.0",
     "react": "19.2.6",
@@ -21,6 +24,7 @@
     "zod": "3.25.76"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "0.7.17",
     "@tailwindcss/vite": "4.2.1",
     "esbuild": "0.28.0",
     "tailwindcss": "4.2.1",

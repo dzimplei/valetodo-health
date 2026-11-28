@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { FileInput } from "@astryxdesign/core/FileInput";
+import { Heading } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { date, day, insuranceStatus, money, ReceiptHeader, request, toCents, unreimbursed, type Attachment, type InboxData, type Visit } from "./inbox";
 import { insurers, revenuePortal, treatments, type Insurer } from "./insurers";
 import type { ReceiptReading } from "./claim-agent";
@@ -23,23 +28,16 @@ function claimFields(form:HTMLFormElement):ClaimFields {
 }
 
 function ReceiptFields({draft, required = false}:{draft:Partial<ReceiptReading>; required?:boolean}) {
+  const [provider, setProvider] = useState(draft.practitioner ?? "");
   return <>
-    <label>Provider<input name="provider" required maxLength={120} defaultValue={draft.practitioner ?? ""}/></label>
+    <TextInput label="Provider" htmlName="provider" value={provider} onChange={setProvider} size="lg"
+      {...{required:true,maxLength:120}}/>
     <label>Date paid<input name="date" required type="date" max={day.format(new Date())} defaultValue={draft.date ?? ""}/></label>
     <label>Amount (€)<input name="amount" required type="number" min=".01" max="100000" step=".01" defaultValue={draft.amount == null ? "" : (draft.amount / 100).toFixed(2)}/></label>
     <label>Treatment<select name="treatment" required={required} defaultValue={draft.treatment ?? ""}>
       <option value="">Choose treatment</option>{treatments.map(name => <option key={name}>{name}</option>)}
     </select></label>
   </>;
-}
-
-function ReceiptFileInput({disabled, onFile}:{disabled:boolean; onFile:(file:File)=>void}) {
-  return <label className="receipt-file-label">Receipt photo or PDF
-    <input type="file" accept={receiptTypes} disabled={disabled} onChange={event => {
-      const file = event.target.files?.[0];
-      if (file) onFile(file);
-    }}/>
-  </label>;
 }
 
 async function attachReceipt(id:string, file:File) {
@@ -120,28 +118,33 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
     }
   }
 
-  return <section className="receipt-panel">
-    <h1>Add receipt</h1>
+  return <Card className="receipt-panel">
+    <Heading level={1}>Add receipt</Heading>
     {visit && <p className="meta">{visit.provider} · {date.format(new Date(visit.occurred_at))}</p>}
     <form className="form" onSubmit={save}>
-      <ReceiptFileInput disabled={Boolean(pending) || Boolean(saved) || !data} onFile={selected => void pick(selected)}/>
+      <FileInput label="Receipt photo or PDF" accept={receiptTypes} value={file ?? null}
+        isDisabled={Boolean(pending) || Boolean(saved) || !data} onChange={selected => {
+          if (selected instanceof File) void pick(selected);
+          else { setFile(undefined); setDraft(undefined); setError(""); }
+        }}/>
       {ready && <p className="meta">Codex reads JPEG, PNG and WebP receipts.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {pending && <p className="meta" role="status">{pending}</p>}
       {draft && <ReceiptFields draft={draft}/>}
-      {file && (visit || draft) && <div className="receipt-actions">
-        {canSubmit && !visit && <button className="primary" type="submit" value="claim" disabled={Boolean(pending)}>Save and submit to insurer</button>}
-        <button className={canSubmit && !visit ? "secondary" : "primary"} type="submit" value="save" disabled={Boolean(pending)}>{canSubmit && !visit ? "Save only" : "Save receipt"}</button>
-      </div>}
+      {file && (visit || draft) && <footer className="receipt-actions">
+        {canSubmit && !visit && <Button variant="primary" size="lg" type="submit" value="claim" isDisabled={Boolean(pending)} label="Save and submit to insurer"/>}
+        <Button variant={canSubmit && !visit ? "secondary" : "primary"} size="lg" type="submit" value="save"
+          isDisabled={Boolean(pending)} label={canSubmit && !visit ? "Save only" : "Save receipt"}/>
+      </footer>}
     </form>
-  </section>;
+  </Card>;
 }
 
 function ClaimSection({title, status, children}:{title:string;status:string;children?:ReactNode}) {
-  return <section className="receipt-panel">
-    <div className="receipt-section-heading"><h2>{title}</h2><p className="meta" role="status">{status}</p></div>
+  return <Card className="receipt-panel">
+    <header className="receipt-section-heading"><Heading level={2}>{title}</Heading><p className="meta" role="status">{status}</p></header>
     {children}
-  </section>;
+  </Card>;
 }
 
 function InsurerOutcome({visit, insurer, waiting, reload}:{visit:Visit;insurer:Insurer | null;waiting:boolean;reload:()=>Promise<void>}) {
@@ -178,7 +181,7 @@ function InsurerOutcome({visit, insurer, waiting, reload}:{visit:Visit;insurer:I
       {(waiting || resolution === "no_reimbursement") && visit.amount === null && <label>Amount paid (€)<input name="amount" required type="number" min="0" max="100000" step=".01"/></label>}
       {waiting && <label>Final payout (€)<input name="reimbursed" required type="number" min="0" max={visit.amount === null ? 100000 : visit.amount / 100} step=".01"/></label>}
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={pending}>Save outcome</button>
+      <Button variant="primary" size="lg" type="submit" isDisabled={pending} label="Save outcome"/>
     </form>
   </details>;
 }
@@ -231,7 +234,7 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
     {final !== null && <p>Insurer paid {money(visit.reimbursed!)}</p>}
     {waiting && !running && <InsurerOutcome visit={visit} insurer={insurer} waiting reload={reload}/>}
     {final === null && !waiting && !running && <>
-      {needsPortal && portal && <a className="flow-button secondary" href={portal}>{state === "sign_in" ? "Sign in to insurer" : "Open insurer"}</a>}
+      {needsPortal && portal && <Button size="lg" href={portal} label={state === "sign_in" ? "Sign in to insurer" : "Open insurer"}/>}
       {!uncertain && visit.status === "receipt_received" && (data.claims?.agent && insurer && insurer !== "other"
         ? <form key={draft ? "read" : "saved"} className="form" onSubmit={submit}>
             <ReceiptFields draft={{
@@ -241,9 +244,9 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
               treatment:draft?.treatment ?? treatments.find(name => name === route.get("treatment")),
             }} required/>
             {error && <p className="error" role="alert">{error}</p>}
-            <button className="primary" type="submit" disabled={Boolean(pending)}>{pending || "Submit to insurer"}</button>
+            <Button variant="primary" size="lg" type="submit" isDisabled={Boolean(pending)} label={pending || "Submit to insurer"}/>
           </form>
-        : data.claims?.agent ? <a className="flow-button secondary" href="/inbox/connections#insurer-connection">Connect insurer</a>
+        : data.claims?.agent ? <Button size="lg" href="/inbox/connections#insurer-connection" label="Connect insurer"/>
           : <p className="meta">The receipt agent is temporarily unavailable.</p>)}
       {(uncertain || visit.status === "receipt_received") && <InsurerOutcome visit={visit} insurer={insurer} waiting={false} reload={reload}/>}
     </>}
@@ -289,7 +292,8 @@ function Tax({visit, file, data, reload}:{visit:Visit;file:Attachment;data:Inbox
 
   return <ClaimSection title="Tax" status={status}>
     {balance !== null && balance > 0 && <p>Unreimbursed {money(balance)}</p>}
-    {(state === "saved" || state === "unknown") && <a className="flow-button primary" href={portal}>{state === "saved" ? "Review and sign in myAccount" : "Check Receipts Tracker"}</a>}
+    {(state === "saved" || state === "unknown") && <Button variant="primary" size="lg" href={portal}
+      label={state === "saved" ? "Review and sign in myAccount" : "Check Receipts Tracker"}/>}
     {balance !== null && balance > 0 && !running && state !== "saved" && state !== "unknown" && <form className="form" onSubmit={submit}>
       {automated && <label>Category<select value={category} onChange={event => setCategory(event.target.value)}>
         <option value="general">General health expense</option><option value="special">Other health expense</option>
@@ -300,7 +304,8 @@ function Tax({visit, file, data, reload}:{visit:Visit;file:Attachment;data:Inbox
       {(state === "review" || state === "unavailable") && <a href={portal}>Open Revenue to check the receipt</a>}
       {error && <p className="error" role="alert">{error}</p>}
       <p className="meta">Continue only if this expense qualifies and you haven’t already claimed it.</p>
-      <button className="primary" disabled={pending}>{pending ? "Saving…" : willSend ? "Send receipt to Revenue" : "Continue in Revenue"}</button>
+      <Button variant="primary" size="lg" type="submit" isDisabled={pending}
+        label={pending ? "Saving…" : willSend ? "Send receipt to Revenue" : "Continue in Revenue"}/>
     </form>}
   </ClaimSection>;
 }
@@ -333,13 +338,13 @@ export default function VisitFlow({upload}:{upload:boolean}) {
     {data && visitId && !visit && <p>Receipt unavailable.</p>}
     {data && (visitId ? visit && (upload || !file) : true) && <Intake visit={visit} data={data}/>}
     {data && visit && file && !upload && <>
-      <section className="receipt-panel receipt-summary">
-        <h1>{visit.provider}</h1>
+      <Card className="receipt-panel">
+        <Heading level={1}>{visit.provider}</Heading>
         <p className="meta">{date.format(new Date(visit.occurred_at))}{visit.amount !== null && " · " + money(visit.amount)}</p>
         <div className="receipt-files">
           {files.map(item => <a key={item.id} href={`/inbox/api?attachment=${item.id}`}>{files.length > 1 ? item.name : "View receipt"}</a>)}
         </div>
-      </section>
+      </Card>
       <Insurance key={file.id} visit={visit} file={file} data={data} reload={reload}/>
       <Tax key={file.id} visit={visit} file={file} data={data} reload={reload}/>
     </>}
