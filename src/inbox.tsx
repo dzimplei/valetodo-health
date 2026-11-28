@@ -5,6 +5,7 @@ import { insurers, insurerIds, revenueIcon, revenuePortal, type Insurer } from "
 import { SalusBrand, SalusSettings, SalusTabs } from "./salus-ui";
 import { AgentActivity } from "./activity-feed";
 import type { AgentActivityItem } from "./agent-activity";
+import type { CopilotTrace } from "./copilot-session";
 
 export type Visit = { id: string; provider: string; occurred_at: string; amount: number | null; status: string; reference: string | null; insurer: Insurer | null; reimbursed: number | null; pending_amount: number | null; tax_year: number | null; tax_eligible: number | null; reason: string | null; seen_at: string | null };
 export type Attachment = { id: string; visit_id: string; name: string; mime?:string };
@@ -13,6 +14,7 @@ type Billing = {ready:boolean;live:boolean;minimum:number;insurer:number;tax:{ye
 type Claims = {browser:boolean;agent:boolean;insurer:Insurer|null;runs:{visit_id:string;state:string}[]};
 export type InboxData = { visits: Visit[]; files: Attachment[]; signals: Signal[]; billing?:Billing;claims?:Claims;
   activity?:AgentActivityItem[];
+  copilot?:{read:CopilotTrace|null;claim:CopilotTrace|null}|null;
   revenue?:{state:"running"|"saving"|"saved"|"sign_in"|"review"|"unknown"|"unavailable"}|null };
 const statuses: Record<string, string> = {
   check_visit: "Confirm visit",

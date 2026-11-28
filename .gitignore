@@ -17,3 +17,5 @@ __pycache__/
 *.db-*
 *.vd
 *.log
+
+/copilot-worker/node_modules/

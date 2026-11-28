@@ -1,0 +1,1 @@
+{"name":"salus-copilot-worker","private":true,"type":"module","dependencies":{"@github/copilot-sdk":"1.0.34"}}

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { treatments } from "./insurers";
+import { nativeCopilotEnabled, nativeCopilotReady, runNativeCopilot, saveCopilotTrace } from "./copilot-session";
 
 const key=process.env.VALETODO_PROVIDER_KEY;
 const model=process.env.VALETODO_PROVIDER_MODEL;
@@ -7,9 +8,9 @@ const connection=process.env.VALETODO_PROVIDER_CONNECTION;
 const endpoint=new URL(process.env.VALETODO_PROVIDER_URL || "http://127.0.0.1:20129/v1/responses");
 const copilot=model?.startsWith("github/") ?? false;
 if (copilot && endpoint.pathname==="/v1/responses") endpoint.pathname="/v1/chat/completions";
-export const claimProviderReady=()=>Boolean(key && model && endpoint.protocol==="http:" && endpoint.hostname==="127.0.0.1" &&
+export const claimProviderReady=()=>nativeCopilotEnabled() ? nativeCopilotReady() : Boolean(key && model && endpoint.protocol==="http:" && endpoint.hostname==="127.0.0.1" &&
   endpoint.pathname===(copilot?"/v1/chat/completions":"/v1/responses"));
-export type ReceiptFile={name:string;mime:string;data:string};
+export type ReceiptFile={name:string;mime:string;data:string;id?:string};
 const receiptReading=z.object({
   practitioner:z.string().trim().min(1).max(120).nullable(), date:z.string().date().nullable(),
   amount:z.number().int().positive().max(10_000_000).nullable(), treatment:z.enum(treatments).nullable(),
@@ -48,7 +49,15 @@ const callProvider=async(body:object,run:AbortSignal)=>{
   if (!response.ok) throw new Error("The claim provider could not complete the request.");
   return response.json();
 };
-export async function readReceiptWithCopilot(file:ReceiptFile):Promise<ReceiptReading> {
+export async function readReceiptWithCopilot(file:ReceiptFile,visit?:string):Promise<ReceiptReading> {
+  if (nativeCopilotEnabled()) {
+    if (!/^image\/(?:png|jpeg|webp)$/.test(file.mime)) throw Error("Choose a PNG, JPEG or WebP receipt.");
+    const trace=await runNativeCopilot({mode:"read",receipt:file,
+      prompt:"Read this receipt. Reply with a JSON object only: practitioner, date (ISO YYYY-MM-DD), amount (integer EUR cents), treatment. Use null for missing or uncertain fields. Treatment choices: "+treatments.join(", ")});
+    const reading=receiptReading.parse(JSON.parse(trace.reply.replace(/^```(?:json)?\s*|\s*```$/g,"")));
+    if (visit) saveCopilotTrace(visit,"read",{...trace,reply:JSON.stringify(reading,null,2)});
+    return reading;
+  }
   if (!copilot || !claimProviderReady() || !/^image\/(?:png|jpeg|webp)$/.test(file.mime)) {
     throw new Error("Copilot can read PNG, JPEG and WebP receipts on this connection.");
   }
@@ -90,8 +99,27 @@ async function runCopilot(handler:PortalTool,run:AbortSignal,revenue:boolean) {
   throw new Error("The claim run reached its action limit.");
 }
 
-export async function runClaimAgent(handler:PortalTool,mode:"insurance"|"revenue"="insurance") {
+export async function runClaimAgent(handler:PortalTool,mode:"insurance"|"revenue"="insurance",caseInfo?:{receipt:ReceiptFile;visit?:string}) {
   if (!claimProviderReady()) throw new Error("The claim service is unavailable.");
+  if (nativeCopilotEnabled()) {
+    const task=mode==="revenue" ? "Record only the approved receipt in Receipts Tracker. Pause for login, an unfamiliar step or a declaration. Do not sign a return." : instructions;
+    let done=false;
+    const trace=await runNativeCopilot({mode,receipt:caseInfo?.receipt,schema:portalTool.parameters,
+      prompt:task+" Use the health_portal tool. Begin with case and inspect, then inspect again after every change. The upload tool transfers the original receipt. Reply with a short summary of the result without personal details.",
+      handle:async args=>{
+        const parsed=command.safeParse(args);
+        if (done || !parsed.success) return {error:"Stop and report the current outcome."};
+        if (parsed.data.op==="stop") {
+          done=true;
+          return {stopped:true};
+        }
+        const output=await handler(parsed.data);
+        if (finished(output) || ("attempted" in output && output.attempted===true)) done=true;
+        return output;
+      }});
+    if (caseInfo?.visit && mode==="insurance") saveCopilotTrace(caseInfo.visit,"claim",trace);
+    return trace;
+  }
   const run=AbortSignal.timeout(180_000);
   if (copilot) return runCopilot(handler,run,mode==="revenue");
   if (mode==="revenue") throw new Error("Revenue automation requires the configured Copilot connection.");

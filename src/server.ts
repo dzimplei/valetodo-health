@@ -19,6 +19,7 @@ import { maximumBytes, uploadedScreenshot } from "./receipt-file";
 import { mailIcon, salusBrand, testSetupIcon } from "./salus-html";
 import { publicOrigin as origin } from "./origin";
 import { clearGoogleSignIn, finishGoogleSignIn, googleSignInReady, startGoogleSignIn } from "./google-signin";
+import { connectNativeCopilot, disconnectNativeCopilot, nativeCopilotEnabled } from "./copilot-session";
 
 const port = Number(process.env.PORT || 5292);
 const prefix = "/inbox";
@@ -228,7 +229,7 @@ const server = createServer(async (req, res) => {
       return withTenant(account.id,async()=>{
         if (!demoAvailable()) {
           if (req.method==="POST") return json(res,503,{error:"The Copilot claim runner is unavailable."});
-          return send(res,503,html(`<main class="app salus-shell salus-narrow"><header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header><section class="detail flow-card"><h1>Test claim</h1><p>The Copilot claim runner is unavailable. You can still try sample receipts and simulated claims.</p><a class="secondary flow-button" href="/inbox/test-setup">Load test setup</a></section></main>`),"text/html; charset=utf-8");
+          return send(res,503,html(`<main class="app salus-shell salus-narrow"><header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header><section class="detail flow-card"><h1>Test claim</h1><p>Connect your Copilot account to run a claim through the sample insurer.</p><a class="primary flow-button" href="/inbox/connections#copilot-connection">Connect Copilot</a> <a class="secondary flow-button" href="/inbox/test-setup">Load test setup</a></section></main>`),"text/html; charset=utf-8");
         }
         if (req.method==="GET") return send(res,200,html(`
 <main class="app salus-shell salus-demo"><header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header>
@@ -240,7 +241,7 @@ const server = createServer(async (req, res) => {
 <div><dt>Sample insurer settlement</dt><dd id="sample-settlement"></dd></div>
 <div><dt>Expense for Revenue review</dt><dd id="sample-unreimbursed"></dd></div>
 <div id="sample-revenue-outcome" hidden><dt>Revenue test reference</dt><dd id="sample-revenue-reference"></dd></div>
-</dl></div></section><aside class="detail flow-card flow-agent-panel"><h2>Claim agent</h2><p class="meta">GitHub Copilot via Jimply · Sample insurer</p><h3>Skills</h3><ul><li>Complete the claim form</li><li>Attach the receipt</li><li>Submit and read the reference</li></ul></aside></div>
+</dl></div></section><aside class="detail flow-card flow-agent-panel"><h2>Salus Receipt Agent</h2><p class="meta">GitHub Copilot · Sample insurer</p><h3>Skills</h3><ul><li>Complete the claim form</li><li>Attach the receipt</li><li>Submit and read the reference</li></ul></aside></div>
 ${sampleViewer("sample","Test insurer")}${sampleViewer("sample-revenue","Revenue sandbox")}</main>`,'<script type="module" src="/inbox/claim-demo.js"></script>'),"text/html; charset=utf-8",{"Content-Security-Policy":security["Content-Security-Policy"]+"; img-src 'self' blob:"});
         if (headers.get("Origin")!==origin) return json(res,403,{error:"Run the sample from Valetodo."});
         let upload;
@@ -343,6 +344,13 @@ ${sampleViewer("sample","Test insurer")}${sampleViewer("sample-revenue","Revenue
         const ok=()=>json(res,200,{ok:true});
         const bad=(error:string)=>json(res,400,{error});
         switch (data?.type) {
+          case "connect-copilot":
+            if (!nativeCopilotEnabled() || headers.get("Origin")!==origin) return json(res,403,{error:"Open the Copilot connection from Salus."});
+            if (!allowAttempt(req)) return json(res,429,{error:"Try again later."});
+            return await connectNativeCopilot(data.token) ? ok() : bad("Copilot did not accept this connection. Check token permissions and your Copilot subscription.");
+          case "disconnect-copilot":
+            if (headers.get("Origin")!==origin) return json(res,403,{error:"Open the Copilot connection from Salus."});
+            return disconnectNativeCopilot() ? ok() : json(res,409,{error:"A Copilot connection check is still running. Try again shortly."});
           case "insurer": return saveInsurer(data.insurer) ? ok() : bad("Choose an insurer.");
           case "finish-setup": return finishSetup() ? ok() : bad("Choose an insurer and connect a source before continuing.");
           case "apple-wallet": return json(res,200,{token:setWallet()});

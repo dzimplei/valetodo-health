@@ -9,7 +9,7 @@ function privacyDetails() {
 <p>You enter your provider login in its sign-in form. If you choose Save and close, Valetodo keeps eligible portal cookies encrypted for your account for up to 30 days, subject to the provider’s expiry. You can remove the saved cookies for a portal with Forget saved session.</p></section>
 <section><h3>Claim activity</h3><p>Confirmation screenshots captured after the agent submits a claim or uploads a Revenue receipt are encrypted with your account key and shown in your claim history.</p></section>
 <section><h3>Reading screenshots with Copilot</h3>
-<p>If you choose to read a receipt with Copilot or upload a screenshot in the test claim, Valetodo sends the image to GitHub Copilot through Jimply. You can enter the details yourself. Your insurer or Revenue receives the receipt only when you approve an upload to that provider.</p></section>
+<p>If you choose Copilot receipt reading or approve an automated claim, Valetodo sends the receipt image and the information needed for that task to GitHub Copilot. Valetodo encrypts the session summary with your account key. Your insurer or Revenue receives the receipt only when you approve the upload.</p></section>
 <section><h3>Safeguards planned before wider launch</h3>
 <p>Extend encryption at rest to the remaining record data, add an independent second sign-in factor, limit staff access and log every staff access to personal records. Complete a data protection impact assessment, maintain the Article 30 record of processing and appoint a data protection officer where Article 37 requires one.</p>
 <p>Irish law sets out examples of suitable and specific safeguards in <a href="https://revisedacts.lawreform.ie/eli/2018/act/7/section/36/revised/en/html" target="_blank" rel="noopener noreferrer">section 36 of the Data Protection Act 2018</a>. The <a href="https://www.dataprotection.ie/en/organisations/know-your-obligations/data-protection-impact-assessments" target="_blank" rel="noopener noreferrer">DPC’s DPIA guidance</a> covers high-risk processing, including large-scale use of health data. Under Articles 33–34, report qualifying breaches to the DPC within 72 hours where feasible and notify affected people without undue delay when there is a high risk.</p></section>
@@ -31,7 +31,7 @@ export function privacyDialog(demo = false, testSetup = false) {
 <div class="flow-privacy-grid">
 <section><h3>How your data is protected</h3><p>EU-hosted over HTTPS. Receipt files and connector credentials use account-specific encryption keys.</p></section>
 <section><h3>Private provider sessions</h3><p>Your insurer and Revenue open in a private browser. You can save eligible sessions to your account or forget them.</p></section>
-<section><h3>Optional screenshot reading</h3><p>When you choose to read a screenshot with Copilot, the image is sent to GitHub Copilot through Jimply. You can enter the details yourself.</p></section>
+<section><h3>Optional screenshot reading</h3><p>When you choose to read a screenshot with Copilot, Valetodo sends the image to GitHub Copilot. You can enter the details yourself.</p></section>
 <section><h3>Your rights and receipts</h3><p>Request access, correction or erasure. You can keep copies of the receipts you need for your claims.</p></section>
 <section><h3>Safeguards before wider launch</h3><p>Complete a DPIA and put staff access logging, processing records and breach procedures in place.</p></section>
 </div></div>

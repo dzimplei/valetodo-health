@@ -1,0 +1,15 @@
+[Unit]
+Description=Salus receipt agent sandbox supervisor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/node /srv/salus-copilot/broker.mjs
+Group=valetodo-health
+RuntimeDirectory=salus-copilot
+RuntimeDirectoryMode=0750
+UMask=0077
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

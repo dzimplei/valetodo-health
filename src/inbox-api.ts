@@ -9,6 +9,7 @@ import { revenueBusy, revenueOverview, startRevenue } from "./revenue-claims";
 import { maximumBytes, mimeOf, uploadedScreenshot } from "./receipt-file";
 import { readReceiptWithCopilot } from "./claim-agent";
 import { getAgentActivity, getAgentScreenshot } from "./agent-activity";
+import { copilotTrace } from "./copilot-session";
 import { insurerIds, type Insurer } from "./insurers";
 import { billingOverview, cancelFeeCheckout, reconcileFeeCheckout, recordTaxRelief, startFeeCheckout } from "./billing";
 
@@ -106,7 +107,7 @@ async function readInbox(request: Request) {
   const selected=visitId.safeParse(params.get("visit"));
   const revenue=selected.success ? revenueOverview(selected.data) : null;
   return json({ visits: visits.results, files: files.results, signals: signals.results, billing:billingOverview(), claims:claimOverview(),revenue,
-    activity:getAgentActivity(selected.success?selected.data:undefined) });
+    activity:getAgentActivity(selected.success?selected.data:undefined),copilot:selected.success?copilotTrace(selected.data):null });
 }
 
 export async function receiveSignal(body: unknown, user = "owner", notify = true) {

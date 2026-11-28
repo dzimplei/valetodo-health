@@ -44,6 +44,10 @@ With `VALETODO_PUTER_ENABLED=0`, verify the deployed shell over HTTPS and check 
 
 ## Claim runner
 
+Install the `copilot-worker/` package at `/srv/salus-copilot` with `npm ci`, then install and start `salus-copilot.service`. Set `VALETODO_COPILOT_SOCKET=/run/salus-copilot/agent.sock`. Connections accepts an account-specific fine-grained personal GitHub token with Copilot Requests permission. Connections checks the token, selects an available Copilot model with vision and saves both under the account key. `VALETODO_COPILOT_MODEL` overrides model selection. Never place a token in the source or logs.
+
+The supervisor uses a separate systemd Linux identity derived from the authenticated Salus account for each active worker. The worker's runtime directory lasts for the run. It starts a native GitHub Copilot session, selects the Salus Receipt Agent, and preloads the receipt skill. PNG, JPEG and WebP images can be sent as Copilot attachments. The agent's only claim tool delegates to the already-open private browser using the app's approval and portal guards. Browser.js sign-ins are saved via the existing account-scoped cookie handoff and rehydrated in headless Chromium for the claim. The receipt, token and session are scoped to that account, and its case view shows the session ID, action names and reply.
+
 Signed-in users with access to the private browser and model can run a synthetic browser claim at `/inbox/claim-demo`. The configured model operates the bundled sample insurer in a separate Linux Chromium worker. The page shows the live browser and its confirmation, settlement, and balance. The worker uses an empty network allowlist and writes no real visit, claim, or tax record.
 
 For a real visit, **Open insurer with receipt** opens the account's private browser. **Attach Valetodo receipt** transfers the selected original to the provider's upload field. The transfer reads the encrypted account-scoped receipt and hands Chromium the bytes in memory. The visit and selected receipt must belong to the signed-in account.

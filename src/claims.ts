@@ -60,7 +60,7 @@ export async function loadReceipt(id:string,visit:string):Promise<ReceiptFile|nu
     .bind(id,visit).first<{mime:string}>();
   if (!metadata || !extensions[metadata.mime]) return null;
   const object=await env.BUCKET.get("receipts/owner/"+id);
-  return object ? {name:"receipt."+extensions[metadata.mime],mime:metadata.mime,data:Buffer.from(object.body).toString("base64")} : null;
+  return object ? {name:"receipt."+extensions[metadata.mime],mime:metadata.mime,data:Buffer.from(object.body).toString("base64"),id} : null;
 }
 
 export async function readSavedReceipt(body:unknown) {
@@ -68,7 +68,7 @@ export async function readSavedReceipt(body:unknown) {
   if (!parsed.success) throw new Error("Choose a receipt attached to this visit.");
   const file=await loadReceipt(parsed.data.receipt,parsed.data.id);
   if (!file) throw new Error("Choose a receipt attached to this visit.");
-  return readReceiptWithCopilot(file);
+  return readReceiptWithCopilot(file,parsed.data.id);
 }
 
 export async function attachClaimReceipt(provider:Provider,visit:string,receipt:string) {
@@ -167,7 +167,7 @@ async function executeClaim(account:string,run:Run,visit:Visit,insurer:Insurer,c
           return claimBrowser(insurer,{op,index});
         }
         return {error:"The submission needs a receipt, amount, date and matching treatment."};
-      }));
+      }),"insurance",{receipt:file,visit:visit.id});
       if (attempted && !reference) await inspect();
       if (reference) {
         const frame=await browserFrame(insurer).catch(()=>null);
@@ -265,7 +265,7 @@ export async function runClaimDemo(upload?:ReceiptFile|null) {
         return claimBrowser(demo,{op,index});
       }
       return {error:"Use the sample form and attach its receipt before submitting."};
-    });
+    },"insurance",{receipt});
     const {reference,settlement}=await claimBrowser<Portal>(demo,{op:"inspect"});
     if (!reference || !/^SAMPLE-1[A-F0-9]+$/.test(reference) || settlement===undefined || settlement>paid) {
       throw new Error("The sample portal did not confirm submission.");

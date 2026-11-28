@@ -218,3 +218,27 @@ button("#push-disable",pushStatus,async()=>{
   }
   pushStatus.textContent = "Receipt notifications disabled on this device.";
 });
+
+const copilotForm=document.querySelector("#copilot-form");
+if (copilotForm) {
+  const result=copilotForm.querySelector('[role="status"]');
+  async function updateCopilot(type,fields) {
+    const buttons=[...copilotForm.querySelectorAll("button")];
+    buttons.forEach(button=>button.disabled=true);
+    result.textContent="Checking Copilot…";
+    try {
+      await send(type,fields);
+      location.reload();
+    } catch (error) {
+      result.textContent=error.message;
+      buttons.forEach(button=>button.disabled=false);
+    } finally {
+      copilotForm.elements.token.value="";
+    }
+  }
+  copilotForm.addEventListener("submit",event=>{
+    event.preventDefault();
+    void updateCopilot("connect-copilot",{token:copilotForm.elements.token.value.trim()});
+  });
+  document.querySelector("#copilot-disconnect")?.addEventListener("click",()=>void updateCopilot("disconnect-copilot"));
+}

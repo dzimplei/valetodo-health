@@ -162,7 +162,7 @@ function StandaloneReceipt() {
       <label>Date paid<input name="date" type="date" required max={dayFormat.format(new Date())} defaultValue={draft.date??""}/></label>
       <label>Amount paid (€)<input name="amount" type="number" required min=".01" max="100000" step=".01" defaultValue={draft.amount==null?"":(draft.amount/100).toFixed(2)}/></label>
       <label>Treatment<select name="treatment" defaultValue={draft.treatment??""}><option value="">Choose treatment</option>{treatments.map(name=><option key={name}>{name}</option>)}</select></label>
-      {insurer && <label className="consent"><input type="checkbox" checked={approved} onChange={event=>setApproved(event.target.checked)}/> I approve submitting this claim to {insurers[insurer].name}.</label>}
+      {insurer && <label className="consent"><input type="checkbox" checked={approved} onChange={event=>setApproved(event.target.checked)}/> I authorise GitHub Copilot to use this receipt and Valetodo to submit this claim to {insurers[insurer].name}.</label>}
       <button className="primary" disabled={pending}>{pending?"Saving receipt…":approved?"Submit insurance claim":"Review insurance claim"}</button>
     </form>}</section></main>;
 }
@@ -199,10 +199,10 @@ function PortalView({provider}:{provider:string}) {
 }
 
 function AgentPanel({state,insurer}:{state?:string;insurer:Insurer|null}) {
-  return <aside className="detail flow-card flow-agent-panel"><span className="flow-icon"><Symbol name="agent"/></span><h2>Claim agent</h2>
-    <p className="meta">{state ? claimMessages[state] : "Ready to prepare this claim."}</p>
-    <h3>Connectors</h3><ul><li>Valetodo receipt store</li>{insurer&&<li>{insurers[insurer].name} private browser</li>}</ul>
-    <h3>Skills</h3><ul><li>Prepare and submit an approved insurance claim</li><li>Track unreimbursed health expenses</li></ul>
+  return <aside className="detail flow-card flow-agent-panel"><span className="flow-icon"><Symbol name="agent"/></span><h2>Salus Receipt Agent</h2>
+    {state && <p className="meta">{claimMessages[state]}</p>}
+    <h3>Connectors</h3><ul><li>GitHub Copilot</li><li>Valetodo receipt store</li>{insurer&&<li>{insurers[insurer].name} private browser</li>}</ul>
+    <h3>Skill</h3><ul><li>Read receipts and submit approved insurance claims</li></ul>
   </aside>;
 }
 
@@ -223,10 +223,10 @@ function ClaimScreen({visit,file,data,reload}:{visit:Visit;file?:Attachment;data
   const read=useCallback(async()=>{
     if (!file?.id) return;
     setReading(true);setError("");
-    try {setDraft(await request<ReceiptReading>("?action=read-receipt",{id:visit.id,receipt:file.id}));}
+    try {setDraft(await request<ReceiptReading>("?action=read-receipt",{id:visit.id,receipt:file.id}));await reload();}
     catch (problem) {setError(problem instanceof Error?problem.message:"Could not read the receipt.");}
     finally {setReading(false);}
-  },[file?.id,visit.id]);
+  },[file?.id,visit.id,reload]);
   useEffect(()=>{
     if (!autoRead.current && route.get("read")==="1" && file?.mime && previewType.test(file.mime) && !running) {
       autoRead.current=true;void read();
@@ -289,7 +289,7 @@ function ClaimScreen({visit,file,data,reload}:{visit:Visit;file?:Attachment;data
           <label>Treatment date<input name="date" type="date" required max={dayFormat.format(new Date())} defaultValue={draft?.date??dayFormat.format(new Date(visit.occurred_at))}/></label>
           <label>Treatment<select name="treatment" required defaultValue={draft?.treatment??route.get("treatment")??""}><option disabled value="">Choose treatment</option>{treatments.map(name=><option key={name}>{name}</option>)}</select></label>
           <label>Receipt amount (€)<input name="amount" type="number" min=".01" max="100000" step=".01" required defaultValue={(draft?.amount??visit.amount)===null?"":((draft?.amount??visit.amount!)/100).toFixed(2)}/></label>
-          <label className="consent"><input type="checkbox" name="approval" required/> I authorise Valetodo to submit this claim to my insurer.</label>
+          <label className="consent"><input type="checkbox" name="approval" required/> I authorise GitHub Copilot to use this receipt and Valetodo to submit this claim to my insurer.</label>
           <button className="primary flow-button" disabled={pending || reading}>{pending?"Starting submission…":"Submit claim"}</button>
         </form> : manual ? <a className="flow-button primary" href={manual}>{state==="sign_in"?"Sign in to your insurer":"Open insurer with receipt"}</a>
           : !file ? <a className="flow-button primary" href={visitPath("receipt")}>Add a receipt</a> : <a className="flow-button primary" href="/inbox/connections">Connect your insurer</a>}
@@ -352,7 +352,7 @@ function TaxScreen({visit,file,data,reload}:{visit:Visit;file?:Attachment;data:I
     <label>Qualifying expense (€)<input name="eligible" type="number" min=".01" max={(balance/100).toFixed(2)} step=".01" inputMode="decimal" defaultValue={((visit.tax_eligible ?? balance)/100).toFixed(2)} required/></label>
     <label className="consent"><input type="checkbox" required/> I’ve checked that this expense qualifies and hasn’t been claimed.</label>
     {state && <p className="meta">{state==="sign_in"?"Sign in to myAccount, save the browser session, then try again.":"The agent stopped before adding the receipt. Check the open page or try again."}</p>}
-    <p className="meta">{automated && category==="general"?"Copilot adds the receipt in myAccount. You review and sign the tax credit claim there.":"Review and submit in Revenue myAccount."}</p>
+    <p className="meta">{automated && category==="general"?"GitHub Copilot uses the receipt to add the expense in myAccount. You review and sign the tax credit claim there.":"Review and submit in Revenue myAccount."}</p>
     {state && <a href={portal}>Open Revenue myAccount</a>}
     {error && <p className="error" role="alert">{error}</p>}
     <button className="primary flow-button" disabled={!allowed || pending}>{pending?"Starting…":automated && category==="general"?"Add receipt to Revenue with Copilot":"Continue to Revenue"}</button>
@@ -383,6 +383,18 @@ function VisitDetails({page}:{page:Page}) {
       ? <section className="detail flow-card"><h1>Visit unavailable</h1><p className="meta">{error}</p></section>
       : page==="receipt" ? <ReceiptScreen visit={visit}/> : <>
         {page==="claim" ? <ClaimScreen visit={visit} file={file} data={data} reload={reload}/> : <TaxScreen visit={visit} file={file} data={data} reload={reload}/>}
+        {page==="claim" && data.copilot && <section className="detail flow-card"><h2>Copilot sessions</h2>
+          {([['Receipt reading',data.copilot.read],['Insurer claim',data.copilot.claim]] as const).map(([label,trace])=>{
+            if (!trace) return null;
+            const sent=trace.attachment && data.files.find(item=>item.id===trace.receiptId && item.visit_id===visit.id);
+            return <details key={label}>
+              <summary>{label}</summary><p className="meta">Session {trace.session}</p>
+              {sent && <><p>Receipt sent to Copilot</p><ReceiptPreview saved={sent}/></>}
+              {trace.actions.length>0 && <p className="meta">Browser actions: {trace.actions.join(", ")}</p>}
+              <p><strong>Copilot</strong></p><p>{trace.reply}</p>
+            </details>;
+          })}
+        </section>}
         <AgentActivity items={data.activity?.filter(item=>item.visit_id===visit.id && item.kind===(page==="claim"?"insurer_submitted":"revenue_receipt_added"))??[]} panel/>
       </>}</main>;
 }

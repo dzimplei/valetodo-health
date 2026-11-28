@@ -79,7 +79,7 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
           return claimBrowser(provider,{op,index});
         }
         return {error:"Complete the paid date, category, amount, reimbursement and receipt first."};
-      }),"revenue");
+      }),"revenue",{receipt:file});
       if (attempted) for (let check=0;check<7;check++) {
         await inspect();
         if (sandbox ? page?.reference : page?.receiptSaved) break;
