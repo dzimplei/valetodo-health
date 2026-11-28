@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { FileInput } from "@astryxdesign/core/FileInput";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { Heading } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { Plus } from "lucide-react";
 import { date, day, insuranceStatus, money, request, toCents, unreimbursed, type Attachment, type InboxData, type Visit } from "./inbox";
 import { SalusNavigation } from "./salus-ui";
 import { insurers, revenuePortal, treatments, type Insurer } from "./insurers";
@@ -58,6 +60,15 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<{visit:string;receipt:string}>();
   const eventId = useRef("");
+  const receiptPicker = useRef<HTMLInputElement>(null);
+  const restorePickerFocus = useRef(false);
+  const focusPicker = useCallback((button:HTMLButtonElement | null) => {
+    if (button && restorePickerFocus.current) {
+      restorePickerFocus.current = false;
+      button.focus();
+    }
+  }, []);
+  const focusReview = useCallback((heading:HTMLHeadingElement | null) => heading?.focus(), []);
   const insurer = data?.claims?.insurer;
   const ready = Boolean(data?.claims?.agent);
   const canSubmit = ready && insurer && insurer !== "other";
@@ -122,14 +133,31 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
     }
   }
 
+  if (!visit && !file) return <div className="receipt-add">
+    <IconButton className="receipt-add-button" variant="primary" elevation="low"
+      label="Add receipt" tooltip="Add receipt" icon={<Plus aria-hidden="true" strokeWidth={1.6}/>}
+      ref={focusPicker} onClick={() => receiptPicker.current?.click()}/>
+    <input ref={receiptPicker} type="file" accept={receiptTypes} hidden onChange={event => {
+      const selected = event.currentTarget.files?.[0];
+      event.currentTarget.value = "";
+      if (selected) void pick(selected);
+    }}/>
+    {error && <p className="error" role="alert">{error}</p>}
+  </div>;
+
   return <Card className="receipt-panel">
-    <Heading level={1}>Add receipt</Heading>
+    <Heading level={1} ref={visit ? undefined : focusReview} tabIndex={visit ? undefined : -1}>Add receipt</Heading>
     {visit && <p className="meta">{visit.provider} · {date.format(new Date(visit.occurred_at))}</p>}
     <form className="form" onSubmit={save}>
       <FileInput label="Receipt photo or PDF" accept={receiptTypes} value={file ?? null}
         isDisabled={Boolean(pending) || Boolean(saved) || !data} onChange={selected => {
           if (selected instanceof File) void pick(selected);
-          else { setFile(undefined); setDraft(undefined); setError(""); }
+          else {
+            restorePickerFocus.current = !visit;
+            setFile(undefined);
+            setDraft(undefined);
+            setError("");
+          }
         }}/>
       {ready && <p className="meta">Salus reads JPEG, PNG and WebP receipts.</p>}
       {error && <p className="error" role="alert">{error}</p>}

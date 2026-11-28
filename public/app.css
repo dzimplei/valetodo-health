@@ -396,6 +396,13 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh}
 .receipt-header>a:not(.brand){font-size:.875rem}
 .receipt-heading{margin-bottom:var(--spacing-4)}
 .receipt-app h1{font-size:clamp(var(--font-size-2xl),5vw,var(--font-size-4xl));line-height:var(--text-heading-1-leading);letter-spacing:-.025em;overflow-wrap:anywhere}
+.receipt-app:has(.receipt-add){display:flex;flex-direction:column}
+.receipt-add{flex:1;display:grid;place-content:center;justify-items:center;gap:var(--spacing-4);padding-block:var(--spacing-4);text-align:center}
+.receipt-add .receipt-add-button{
+  --add-button-size:clamp(9rem,32vmin,13rem);
+  width:var(--add-button-size);height:var(--add-button-size);border-radius:var(--radius-full)
+}
+.receipt-add-button svg{width:calc(var(--add-button-size) * .56);height:calc(var(--add-button-size) * .56);flex:none}
 .receipt-panel,.receipt-list{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-container);margin-bottom:12px}
 .receipt-panel{padding:clamp(15px,4vw,24px);display:grid;gap:12px;overflow-wrap:anywhere}
 .receipt-panel .form{margin-top:0;max-width:420px}
