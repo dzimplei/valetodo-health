@@ -16,8 +16,8 @@ import { runRevenueDemo } from "./revenue-claims";
 import { saveDemoActivity } from "./agent-activity";
 import { maximumBytes, uploadedScreenshot } from "./receipt-file";
 import { salusBrand } from "./salus-html";
+import { publicOrigin as origin } from "./origin";
 
-const origin = process.env.VALETODO_ORIGIN || "https://valetodo.dzimplei.com";
 const port = Number(process.env.PORT || 5292);
 const prefix = "/inbox";
 const assetRoot = new URL("./public/", import.meta.url);

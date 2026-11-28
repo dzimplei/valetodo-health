@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { secret } from "./auth";
 import { saveAppointment } from "./appointments";
 import { healthcareAppointment } from "./health-signals";
+import { publicOrigin } from "./origin";
 import { accountId, deletePrivateJson, privateJson, savePrivateJson } from "./storage";
 
 type Source="calendar"|"gmail";
@@ -15,8 +16,7 @@ const enabled=(source:Source)=>Boolean(
   (process.env.VALETODO_GOOGLE_OWNER_ONLY!=="1" || accountId()==="owner") &&
   (source!=="gmail" || process.env.VALETODO_GMAIL_ENABLED==="1")
 );
-const origin=process.env.VALETODO_ORIGIN||"https://valetodo.dzimplei.com";
-const redirects=(source:Source)=>origin+"/inbox/google/callback/"+source;
+const redirects=(source:Source)=>publicOrigin+"/inbox/google/callback/"+source;
 const dataFile=(source:Source)=>"google-"+source+".vd";
 const stateFile=(source:Source)=>"oauth-"+source+".vd";
 const shortId=(value:string)=>createHash("sha256").update(value).digest("hex");

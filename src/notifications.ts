@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { accountId, env, openSealed, seal, statePath } from "./storage";
 import { claimPushDevice, digest, releasePushDevice } from "./auth";
+import { publicOrigin } from "./origin";
 
 const keyPath=join(statePath,"vapid.json");
 if (!existsSync(keyPath)) {
@@ -55,7 +56,7 @@ async function send(device:ReturnType<typeof devices>[number], id?:string) {
     await webPush.sendNotification(safe,JSON.stringify(id ? {id} : {test:true}),{
       TTL:1800, timeout:7000,
       topic:id?.replaceAll("-","").slice(0,32),
-      vapidDetails:{subject:"https://valetodo.dzimplei.com",...keys},
+      vapidDetails:{subject:publicOrigin,...keys},
     });
     return true;
   } catch(error) {

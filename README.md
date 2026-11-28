@@ -1,6 +1,6 @@
 # Valetodo Health
 
-Valetodo helps people in Ireland collect medical receipts, track health insurance claims, and prepare health-expense records for Revenue. It uses email-code sign-in, account-scoped storage, and an inbox for visits, receipts, settlements, and Stripe fee payments. [Open Valetodo](https://valetodo.dzimplei.com/inbox) · [Connection guide](https://valetodo.dzimplei.com/onboarding/)
+Valetodo helps people in Ireland collect medical receipts, track health insurance claims, and prepare health-expense records for Revenue. It uses email-code sign-in, account-scoped storage, and an inbox for visits, receipts, settlements, and Stripe fee payments. [Open Valetodo](https://salus.dzimplei.com/inbox) · [Connection guide](https://salus.dzimplei.com/onboarding/)
 
 ## Run locally
 

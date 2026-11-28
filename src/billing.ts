@@ -1,12 +1,12 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { checkoutAccount, registerCheckout } from "./auth";
 import { accountId, env, withTenant } from "./storage";
+import { publicOrigin as origin } from "./origin";
 
 const stripeKey=process.env.VALETODO_STRIPE_KEY;
 const signingSecret=process.env.VALETODO_STRIPE_WEBHOOK_SECRET;
 const live=stripeKey ? /^(?:rk|sk)_live_/.test(stripeKey) : true;
 const minimum=50;
-const origin=process.env.VALETODO_ORIGIN || "https://valetodo.dzimplei.com";
 const ready=Boolean(stripeKey && /^(?:rk|sk)_(?:live|test)_/.test(stripeKey) && signingSecret?.startsWith("whsec_"));
 const modes=Number(live);
 const checkouts=()=>env.DB;
