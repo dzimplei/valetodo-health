@@ -40,9 +40,13 @@ export async function readReceiptWithAgent(file:ReceiptFile,visit?:string):Promi
   return reading;
 }
 
-export async function runClaimAgent(handler:PortalTool,mode:"insurance"|"revenue"="insurance",caseInfo?:{receipt:ReceiptFile;visit?:string}) {
+export async function runClaimAgent(handler:PortalTool,mode:"insurance"|"revenue"="insurance",caseInfo?:{receipt:ReceiptFile;visit?:string;sandbox?:boolean}) {
   if (!claimProviderReady()) throw new Error("The claim service is unavailable.");
-  const task=mode==="revenue" ? "Record only the approved receipt in Receipts Tracker. Pause for login, an unfamiliar step or a declaration. Do not sign a return." : instructions;
+  const task=mode==="revenue"
+    ? caseInfo?.sandbox
+      ? "Use the Sample Revenue sandbox. Add the test receipt, then choose the listed Submit test tax credit action after the receipt is saved. That button files only the sandbox test."
+      : "Record only the approved receipt in Receipts Tracker. Pause for login, an unfamiliar step or a declaration. Do not sign a return."
+    : instructions;
   let done=false;
   const trace=await runNativeCodex({mode,receipt:caseInfo?.receipt,schema:portalTool.parameters,
     prompt:task+" The upload action transfers the original receipt. Stop if the result is uncertain.",

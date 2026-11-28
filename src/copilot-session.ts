@@ -5,12 +5,13 @@ import { accountId, privateJson, savePrivateJson } from "./storage";
 
 const socket = process.env.VALETODO_CODEX_SOCKET || process.env.VALETODO_COPILOT_SOCKET;
 const token = process.env.VALETODO_CODEX_API_KEY;
+const useServerLogin = process.env.VALETODO_CODEX_USE_SERVER_LOGIN === "1";
 const endpoint = new URL(process.env.VALETODO_CODEX_BASE_URL || "https://api.openai.com/v1");
 const jimply = endpoint.href === "https://dzimplei.app/router/v1";
 const openAI = endpoint.href === "https://api.openai.com/v1";
 const loopback = endpoint.protocol === "http:" && endpoint.hostname === "127.0.0.1" && endpoint.pathname === "/v1";
-const model = jimply ? "codex/gpt-6.2-sol" : "gpt-6.2-sol";
-export const nativeCodexReady = () => Boolean(socket && token && (jimply || openAI || loopback));
+const model = jimply && !useServerLogin ? "codex/gpt-6.1-sol" : "gpt-6.1-sol";
+export const nativeCodexReady = () => Boolean(socket && (useServerLogin || token && (jimply || openAI || loopback)));
 
 type Mode = "read" | "insurance" | "revenue";
 type Receipt = {name:string;mime:string;data:string;id?:string};
@@ -30,7 +31,8 @@ export async function runNativeCodex(options:Options) {
   try {
     const {handle,receipt,...input}=options;
     const attachment=receipt && {name:receipt.name,mime:receipt.mime,data:receipt.data};
-    connection.write(JSON.stringify({type:"start",account:accountId(),token,model,endpoint:endpoint.href,...input,receipt:attachment})+"\n");
+    connection.write(JSON.stringify({type:"start",account:accountId(),useServerLogin,
+      token:useServerLogin?undefined:token,model,endpoint:useServerLogin?undefined:endpoint.href,...input,receipt:attachment})+"\n");
     for await (const line of lines) {
       if (line.length>96_000) break;
       const frame=JSON.parse(line);

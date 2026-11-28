@@ -11,7 +11,8 @@ type Insurer = Exclude<Provider,"revenue">;
 type State = "running" | "submitting" | "submitted" | "sign_in" | "review" | "unknown" | "unavailable";
 type Run = {visit_id:string;run_id:string;insurer:Insurer;state:State};
 type Visit = {id:string;provider:string;occurred_at:string;amount:number|null;status:string;insurer:Insurer|null;updated_at:string};
-type Portal = {controls:{index:number;kind:string;label:string}[];actions:object[];login:boolean;requiresReview:boolean;reference:string|null;settlement?:number};
+type Portal = {controls:{index:number;kind:string;label:string}[];actions:{index:number;op:string;field?:string;label?:string}[];
+  login:boolean;requiresReview:boolean;reference:string|null;settlement?:number};
 const db=()=>env.DB;
 const active=new Set<string>();
 const dateFormat=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Dublin",year:"numeric",month:"2-digit",day:"2-digit"});
@@ -237,10 +238,18 @@ export async function runClaimDemo(upload?:ReceiptFile|null) {
     let receiptAttached=false;
     let submitted=false;
     const run=await runClaimAgent(async({op,index,field,dateStyle})=>{
-      if (op==="case") return {treatment:values.treatment};
+      if (op==="case") return {treatment:values.treatment,sandbox:true};
       if (op==="inspect") {
         const page=await claimBrowser<Portal>(demo,{op});
-        return {actions:page.actions,requiresReview:page.requiresReview,login:page.login,confirmed:Boolean(page.reference),
+        const filling=page.actions.some(action=>action.op==="fill");
+        const ready=receiptAttached && filled.size===4;
+        const actions=page.actions.filter(action=>{
+          if (action.op==="fill") return action.field && !filled.has(action.field);
+          if (action.op==="upload") return filling && !receiptAttached;
+          if (action.op==="submit") return ready;
+          return action.op==="click" && (!filling || ready) && action.label!=="Back";
+        });
+        return {actions,requiresReview:page.requiresReview,login:page.login,confirmed:Boolean(page.reference),
           completedFields:[...filled],receiptAttached,attempted:submitted};
       }
       if (submitted || !Number.isInteger(index)) return {error:"Inspect for current controls or confirmation."};

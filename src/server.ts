@@ -239,7 +239,7 @@ const server = createServer(async (req, res) => {
 <main class="app receipt-app"><header class="receipt-header">${salusBrand}<a href="/inbox/test-setup">Test receipts</a></header>
 <section class="receipt-panel"><h1>Try a test claim</h1>
 <form id="sample-claim" class="form" method="post" action="/inbox/claim-demo"${guest?' data-guest':' enctype="multipart/form-data"'}>
-${guest ? '<p class="meta">Run the receipt agent against the sample insurer using a built-in test receipt.</p>'
+${guest ? '<p class="meta">Use a built-in test receipt to try the sample insurer and Revenue.</p>'
   : '<label>Receipt image <input name="file" type="file" accept="image/png,image/jpeg,image/webp"></label><p class="meta">Use the sample receipt or send a test image to Codex.</p>'}
 <button class="primary">Run test claim</button></form>
 <p id="sample-status" role="status" class="meta"></p><div id="sample-outcome" hidden><dl class="facts">
@@ -259,14 +259,33 @@ ${guest ? '<p class="meta">Run the receipt agent against the sample insurer usin
           if (demoBudget.remaining<=0) return json(res,429,{error:"Today's guest claims have all been used."});
           demoBudget.remaining--;
           guestDemoRunning=true;
+          const streaming=headers.get("Accept")==="application/x-ndjson";
+          const update=(message:object)=>{
+            if (streaming && !res.destroyed) res.write(JSON.stringify(message)+"\n");
+          };
+          if (streaming) {
+            res.writeHead(200,{...security,"Content-Type":"application/x-ndjson","X-Accel-Buffering":"no"});
+            update({stage:"starting"});
+          }
+          const heartbeat=streaming ? setInterval(()=>update({stage:"running"}),10_000) : undefined;
           try {
             const result=await runClaimDemo();
-            if (!result.copilot) return json(res,422,{error:"The sample insurer did not confirm the test claim."});
             const {values,receipt,...outcome}=result;
-            return json(res,200,outcome);
+            update({stage:"insurer",result:outcome});
+            const tax=await runRevenueDemo({date:values.date,paid:result.paid,reimbursed:result.settlement},receipt).catch(()=>null);
+            const complete={...outcome,tax};
+            if (!streaming) return json(res,200,complete);
+            update({stage:"finished",result:complete});
           } catch {
-            return json(res,422,{error:"Codex could not complete the guest test claim."});
-          } finally { guestDemoRunning=false; }
+            const error="Codex could not complete the guest test claim.";
+            if (!streaming) return json(res,422,{error});
+            update({stage:"error",error});
+          } finally {
+            clearInterval(heartbeat);
+            if (streaming && !res.destroyed) res.end();
+            guestDemoRunning=false;
+          }
+          return;
         }
         let upload;
         if (headers.get("Content-Type")?.startsWith("multipart/form-data")) {

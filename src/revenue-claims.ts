@@ -38,6 +38,8 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
   let filed=false;
   let capture:ActivityImage|null=null;
   let login=false;
+  let lastAction: string | undefined;
+  let availableActions: string[] = [];
   try {
     await withClaimBrowser(provider,async()=>{
       opened=true;
@@ -45,12 +47,22 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
       const inspect=async()=>{
         page=await claimBrowser<Portal>(provider,{op:"inspect"});
         login=page.login && !attempted;
-        const actions=page.actions.filter(action=>action.field!=="refundChoice" || !/^(yes|no)$/i.test(action.label??"") || action.label!.toLowerCase()===values.refundChoice.toLowerCase());
+        let actions=page.actions.filter(action=>action.field!=="refundChoice" || !/^(yes|no)$/i.test(action.label??"") || action.label!.toLowerCase()===values.refundChoice.toLowerCase());
+        if (sandbox && !page.receiptSaved) {
+          const ready=attached && ["date","amount","category","subcategory","refundChoice","reimbursed"].every(field=>filled.has(field));
+          actions=actions.filter(action=>{
+            if (action.op==="fill") return action.field && !filled.has(action.field);
+            if (action.op==="upload") return !attached;
+            return action.op!=="submit" || ready;
+          });
+        }
+        if (sandbox) availableActions=actions.map(action=>action.field??action.op);
         return {actions,login,requiresReview:page.requiresReview,confirmed:sandbox?Boolean(page.reference):page.receiptSaved,
-          completedFields:[...filled],receiptAttached:attached,attempted:sandbox?filed:attempted};
+          completedFields:[...filled],receiptAttached:attached,receiptSaved:page.receiptSaved,attempted:sandbox?filed:attempted};
       };
       await runClaimAgent(command=>withTenant(account,async()=>{
         const {op,index,field}=command;
+        if (sandbox && op!=="inspect") lastAction=field??op;
         if (op==="case") return {category:"Health",subcategory:"General",refundChoice:values.refundChoice,sandbox};
         if (op==="inspect") return inspect();
         if (!page || page.login || page.requiresReview || !Number.isInteger(index)) return {error:"Review the current Revenue page."};
@@ -79,7 +91,7 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
           return claimBrowser(provider,{op,index});
         }
         return {error:"Complete the paid date, category, amount, reimbursement and receipt first."};
-      }),"revenue",{receipt:file});
+      }),"revenue",{receipt:file,sandbox});
       if (attempted) for (let check=0;check<7;check++) {
         await inspect();
         if (sandbox ? page?.reference : page?.receiptSaved) break;
@@ -96,6 +108,11 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
     if (attempted) page=await claimBrowser<Portal>(provider,{op:"inspect"}).catch(()=>page);
   }
   const state:State=page?.receiptSaved ? "saved" : attempted ? "unknown" : login ? "sign_in" : opened ? "review" : "unavailable";
+  if (sandbox && !page?.reference) {
+    console.warn("Sample Revenue confirmation missing",JSON.stringify({
+      state,filled:[...filled],attached,attempted,filed,lastAction,availableActions,
+    }));
+  }
   return {state,reference:page?.reference,capture};
 }
 
