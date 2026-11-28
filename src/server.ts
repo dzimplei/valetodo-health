@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { normalizeEmail, verifyEmailCode, signedIn, sessionCookie, signOut, createInvite, listAccounts } from "./auth";
+import { accessGrant, normalizeEmail, verifyEmailCode, signedIn, sessionCookie, signOut, createInvite, listAccounts } from "./auth";
 import { GET as inboxGet, POST as inboxPost } from "./inbox-api";
 import { connectionsPage, getConnections, saveInsurer, setWallet, disconnectWallet, finishSetup, setupComplete, skipSetup } from "./connections";
 import { withTenant } from "./storage";
@@ -23,6 +23,7 @@ import { mailIcon, salusBrand, receiptNavigation, testSetupIcon, renderButton, r
 import { publicOrigin as origin } from "./origin";
 import { clearGoogleSignIn, finishGoogleSignIn, googleSignInReady, startGoogleSignIn } from "./google-signin";
 import { ClaimApprovalStopped, decideClaimApproval, waitForClaimApproval, type ApproveClaim } from "./claim-approval";
+import { connectPhotos, disconnectPhotos, importPhotoReceipt, photoCheck, photoUploadLimit, photoConnection } from "./photo-receipts";
 
 const port = Number(process.env.PORT || 5292);
 const prefix = "/inbox";
@@ -163,6 +164,10 @@ const server = createServer(async (req, res) => {
     if (url.pathname !== prefix && !url.pathname.startsWith(prefix + "/")) return send(res, 404, "Not found.");
     const path = url.pathname.slice(prefix.length) || "/";
     if (path === "/healthz" && req.method === "GET") return send(res, 200, "ok");
+    if (path==="/shortcuts/salus-photos.shortcut" && req.method==="GET") {
+      return send(res,200,readFileSync(new URL("shortcuts/salus-photos.shortcut",assetRoot)),"application/x-shortcut",
+        {"Content-Disposition":'attachment; filename="Salus Photos.shortcut"'});
+    }
     if (path==="/test-setup" && req.method==="GET") {
       return send(res,303,"","text/plain",{Location:"/inbox?view=test"});
     }
@@ -192,6 +197,16 @@ const server = createServer(async (req, res) => {
     const headers = new Headers();
     for (const [key, value] of Object.entries(req.headers)) if (value) headers.set(key, Array.isArray(value) ? value.join(", ") : value);
     if (req.method === "POST" && ((headers.has("Origin") && headers.get("Origin") !== origin) || headers.get("Sec-Fetch-Site") === "cross-site")) return json(res, 403, { error: "Request origin does not match." });
+    const photoCheckRequest=path==="/photos/check" && req.method==="GET";
+    const photoUpload=path==="/photos/receipt" && req.method==="POST";
+    if (photoCheckRequest || photoUpload) {
+      const grant=accessGrant(new Request(url,{headers}));
+      if (grant?.scope!=="photos") return json(res,401,{error:"Connect Apple Photos from Salus first."});
+      if (photoUpload && Number(headers.get("Content-Length"))>photoUploadLimit) return json(res,413,{error:"Send a JPEG under 4 MB."});
+      const request=photoUpload ? new Request(url,{method:"POST",headers,body:await bufferBody(req,photoUploadLimit)}) : null;
+      const result=await withTenant(grant.account,()=>request ? importPhotoReceipt(request) : photoCheck(url.searchParams.get("sha256")));
+      return json(res,result.status,result.body);
+    }
     const isApi = path === "/api";
     const receiptDemo=path==="/claim-demo" && headers.get("Content-Type")?.startsWith("multipart/form-data");
     const body = req.method === "POST" ? await bufferBody(req, isApi || receiptDemo ? maximumBytes + 65_536 : path==="/puter/session" ? 200_000 : 4096) : undefined;
@@ -463,6 +478,12 @@ ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
           case "finish-setup": return finishSetup() ? ok() : bad("Finish connecting your sources, insurer and Revenue first.");
           case "apple-wallet": return json(res,200,{token:setWallet()});
           case "disconnect-wallet": disconnectWallet(); return ok();
+          case "apple-photos":
+            if (headers.get("Origin")!==origin) return json(res,403,{error:"Connect Apple Photos from Salus."});
+            return photoConnection().enabled ? json(res,200,{token:connectPhotos()}) : json(res,503,{error:"Codex is temporarily unavailable."});
+          case "disconnect-photos":
+            if (headers.get("Origin")!==origin) return json(res,403,{error:"Disconnect Apple Photos from Salus."});
+            disconnectPhotos(); return ok();
           case "disconnect-google": await disconnectGoogle(); return ok();
           case "push-subscribe": return setPushDevice(data.subscription) ? ok() : bad("Invalid subscription, or this browser belongs to another Valetodo account.");
           case "push-device": return json(res,200,{enabled:hasPushDevice(data.endpoint)});

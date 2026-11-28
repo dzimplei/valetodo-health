@@ -6,8 +6,9 @@ import { googleStatus } from "./google";
 import { pushStatus } from "./notifications";
 import { insurerIds, insurers, revenueIcon, revenuePortal, type Insurer } from "./insurers";
 import { browserAvailable, hasSavedProviderSession } from "./provider-browser";
-import { renderButton, salusBrand, salusSignOut, walletIcon } from "./salus-html";
+import { photosIcon, renderButton, salusBrand, salusSignOut, walletIcon } from "./salus-html";
 import { publicOrigin } from "./origin";
+import { photoConnection } from "./photo-receipts";
 
 const setupSteps=["sources","insurer","revenue"] as const;
 type SetupStep=typeof setupSteps[number];
@@ -28,17 +29,18 @@ export function getConnections() {
     ? {matchedPayments, verified:profile.wallet.verified ?? matchedPayments>0}
     : null;
   const google=googleStatus();
+  const photos=photoConnection();
   const privateLinks=browserAvailable(accountId());
   const portal=insurerPortal(profile.insurer,privateLinks);
   const revenueSaved=privateLinks && hasSavedProviderSession("revenue");
   const ready:Record<SetupStep,boolean>={
-    sources:Object.values(google).every(connection=>!connection.enabled || connection.status==="connected"),
+    sources:photos.connected || Object.values(google).every(connection=>!connection.enabled || connection.status==="connected"),
     insurer:Boolean(profile.insurer && (!privateLinks || profile.insurer==="other" || portal.saved)),
     revenue:!privateLinks || revenueSaved,
   };
   const skipped=profile.skippedSetup ?? [];
   const setup={source:ready.sources,insurer:ready.insurer,revenue:ready.revenue,skipped,complete:profile.setupComplete===true};
-  return {push:pushStatus(),google,insurer:profile.insurer ?? null,wallet,setup,revenueSaved,insurerPortal:portal};
+  return {push:pushStatus(),google,photos,insurer:profile.insurer ?? null,wallet,setup,revenueSaved,insurerPortal:portal};
 }
 export const setupComplete = () => read().setupComplete===true;
 export function skipSetup(value:unknown) {
@@ -135,13 +137,13 @@ function setupPage(requested:string | null,privateLinks:boolean) {
   const step=availableSetupStep(settings.setup,requested);
   const index=setupSteps.indexOf(step);
   const back=index===0 ? settings.setup.complete ? '/inbox?view=notifications' : null : setupLink(setupSteps[index-1]);
-  const title={sources:"Connect Gmail and Calendar",insurer:"Add your health insurer",revenue:"Connect Revenue"}[step];
+  const title={sources:"Connect receipt sources",insurer:"Add your health insurer",revenue:"Connect Revenue"}[step];
   const ready=stepReady(settings.setup,step) || settings.setup.complete;
   const label=step==="revenue" ? "Go to receipts" : "Continue";
   const next=ready
     ? renderButton({label,variant:"primary",...(step==="revenue" ? {id:"finish-setup"} : {href:setupLink(setupSteps[index+1])}),
       ...(step==="sources" && {id:"continue-sources","data-push-key":settings.push.key})})
-    : renderButton({label,variant:"primary",isDisabled:true});
+    : renderButton({label,variant:"primary",isDisabled:true,...(step==="sources" && {id:"continue-sources","data-push-key":settings.push.key})});
   const skip=renderButton({label:"Skip",id:"skip-setup",variant:"secondary",
     ...{"data-setup-step":step,"data-setup-next":step==="revenue" ? "" : setupLink(setupSteps[index+1])}});
   const content=step==="sources" ? setupSources(settings) : step==="insurer" ? setupInsurers(settings,privateLinks) : setupRevenue(settings,privateLinks);
@@ -156,6 +158,26 @@ ${content}
 }
 
 type ConnectionSettings=ReturnType<typeof getConnections>;
+function photosSetup(photos:ConnectionSettings["photos"]) {
+  return `<details class="receipt-options" id="photos-setup">
+<summary>Apple Photos Shortcut</summary>
+<p>The Shortcut checks your 40 most recent photos and screenshots on your iPhone. It sends likely medical receipts to Salus so Codex can verify them. Confirmed receipts appear in History for review.</p>
+<p id="photos-message" class="meta" role="status"></p>
+<div class="receipt-actions">
+${renderButton({label:photos.connected?"Replace Shortcut token":"Create Shortcut token",id:"photos-connect",size:"md",isDisabled:!photos.enabled})}
+${renderButton({label:"Disconnect Apple Photos",id:"photos-disconnect",size:"md",hidden:!photos.connected})}
+</div>
+<div id="photos-install" hidden>
+<label>Shortcut token<input id="photos-token" type="text" readonly autocomplete="off" spellcheck="false"></label>
+<div class="receipt-actions">
+${renderButton({label:"Copy token",id:"photos-copy",size:"md"})}
+${renderButton({label:"Download Shortcut",href:"/inbox/shortcuts/salus-photos.shortcut",size:"md"})}
+</div>
+<p>On your iPhone, open the downloaded file in Shortcuts and paste the token when asked. Run Salus Photos once to allow Photos and Salus access.</p>
+<p>In Shortcuts, add a Time of Day automation, choose Salus Photos and select Run Immediately for a daily scan. <a href="https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios">Apple’s automation guide</a></p>
+</div></details>`;
+}
+
 function setupSources(settings:ConnectionSettings) {
   const names={gmail:"Gmail",calendar:"Google Calendar"} as const;
   const rows=(["gmail","calendar"] as const).map(source=>{
@@ -169,10 +191,15 @@ function setupSources(settings:ConnectionSettings) {
 <strong>${names[source]}</strong>${control || `<span class="meta">${status}</span>`}</li>`;
   }).join("");
   return `<ul class="setup-rows">${rows}
+<li class="setup-row">${photosIcon}
+<span><strong>Apple Photos</strong><small class="meta" id="photos-status">${settings.photos.connected ? "Shortcut token ready" : "Optional"}</small></span>
+${renderButton({label:"Set up Photos",id:"photos-open",size:"md"})}
+</li>
 <li class="setup-row">${walletIcon}
 <span><strong>Apple Wallet</strong><small class="meta" id="wallet-status" role="status">${settings.wallet?.verified ? "Connected" : settings.wallet ? "Waiting for your Shortcut" : "Optional"}</small></span>
 ${renderButton({label:"Set up iPhone Shortcut",id:"wallet-connect",size:"md"})}
 </li></ul>
+${photosSetup(settings.photos)}
 <p id="google-outcome" role="status" class="meta" hidden></p>
 ${settings.setup.complete && Object.values(settings.google).some(connection=>connection.status==="connected")
     ? '<button type="button" class="secondary" id="google-disconnect">Disconnect Gmail and Calendar</button>' : ""}
@@ -219,6 +246,7 @@ ${connectorButtons(privateLinks)}
 ${onboarding ? `<section class="detail connection-card" id="onboarding" aria-labelledby="onboarding-title"><h2 id="onboarding-title">Before you open the inbox</h2><ul class="setup-checklist"><li><a href="#insurer-connection">Choose your health insurer</a><span id="setup-insurer">Checking…</span></li><li><span>Connect <a href="#google-connection">Google Calendar</a> or <a href="#wallet-connection">Apple Pay</a></span><span id="setup-source">Checking…</span></li></ul><div class="actions"><button class="primary" id="finish-setup" type="button" disabled>Continue to inbox</button><button class="secondary" id="refresh-setup" type="button">Check connections</button></div><p id="setup-status" role="status" class="meta"></p></section>` : ""}
 <section class="detail connection-card" id="insurer-connection"><h2>Health insurer</h2><form id="insurer-form" class="form"><label>Your insurer<select name="insurer" required><option value="" disabled selected>Choose your insurer</option>${insurerIds.map(id => `<option value="${id}">${insurers[id].name}</option>`).join("")}</select></label><button class="primary">Save insurer</button><p role="status" class="meta"></p></form></section>
 ${portalSection(false,privateLinks)}
+${photosSetup(photoConnection())}
 <section class="detail connection-card" id="wallet-connection"><h2>Apple Pay</h2><p id="wallet-status" class="meta" role="status">Checking setup status…</p><p>Valetodo recognises common healthcare merchants. Pharmacy purchases appear in the inbox for review without a device alert.</p><div class="actions"><button type="button" id="wallet-connect" class="primary">Set up iPhone Shortcut</button><button type="button" id="wallet-disconnect" class="secondary" hidden>Disconnect Apple Pay</button></div><div id="wallet-details" hidden><p>Copy this token into Shortcuts. Creating a new one replaces the previous token.</p><label>Authorization header<input id="wallet-token" type="text" readonly></label><p>In Shortcuts, add a <strong>Transaction</strong> automation for your card and set it to <strong>Run Immediately</strong>. In <strong>Get Contents of URL</strong>, choose POST with JSON and use this URL and the Authorization header above.</p><code>${publicOrigin}/inbox/api?action=signal</code><ul><li>source: apple-wallet</li><li>externalId: a UUID generated once per transaction</li><li>provider: the transaction merchant</li><li>occurredAt: transaction time in ISO 8601</li><li>amount: optional amount in euro cents</li></ul><p>To test without a purchase, run a request with <code>provider</code> set to <code>Test Pharmacy</code>, a current timestamp and <code>&amp;test=1</code> at the end of the URL. Then check your connection status. Use the URL above for real transactions. <a href="https://support.apple.com/en-ie/guide/shortcuts/apd65c67538a/ios">Apple’s setup guide</a></p></div></section>
 <section class="detail connection-card"><h2>Receipt notifications</h2><p>Enable device alerts for automatic reminders. On iPhone, add Valetodo to your Home Screen from Safari and open it there.</p><button id="push-enable" class="primary">Enable on this device</button> <button id="push-disable" class="secondary">Disable on this device</button><p id="push-status" role="status" class="meta"></p></section>
 <section class="detail connection-card"><h2>Revolut</h2><p>The direct bank feed is pending. Use the Apple Pay Shortcut for payments made with your Revolut card in Apple Wallet.</p></section>

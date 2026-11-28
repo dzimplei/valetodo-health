@@ -2,6 +2,8 @@ import { pushSupported, registerPushWorker, pushRequest, subscribeDevice } from 
 
 const insurer = document.querySelector("#insurer-form");
 const walletStatus = document.querySelector("#wallet-status");
+const photosStatus = document.querySelector("#photos-status");
+const photosMessage = document.querySelector("#photos-message");
 const pushStatus = document.querySelector("#push-status");
 const googleOutcome = document.querySelector("#google-outcome");
 const googleDisconnect = document.querySelector("#google-disconnect");
@@ -64,6 +66,13 @@ async function refreshSettings() {
   if (walletStatus) walletStatus.textContent = settings.wallet
     ? settings.wallet.verified ? "Connected" : "Waiting for your Shortcut"
     : setupPage ? "Optional" : "Apple Pay is available through Shortcuts.";
+  const photosConnect=document.querySelector("#photos-connect");
+  const photosDisconnect=document.querySelector("#photos-disconnect");
+  if (photosConnect) photosConnect.textContent=settings.photos.connected ? "Replace Shortcut token" : "Create Shortcut token";
+  if (photosDisconnect) photosDisconnect.hidden=!settings.photos.connected;
+  if (photosStatus) photosStatus.textContent=!settings.photos.enabled ? "Temporarily unavailable" :
+    !settings.photos.connected ? "Optional" : settings.photos.lastChecked ? "Connected" : "Shortcut token ready";
+  if (nextSources instanceof HTMLButtonElement) nextSources.disabled=!settings.setup.source;
   for (const link of googleLinks) {
     const name = link.title;
     const status = settings.google[link.dataset.google];
@@ -117,9 +126,11 @@ if (nextSources && pushSupported && Notification.permission==="default") {
     } catch { /* Notifications can also be enabled from their tab. */ }
     finally {
       nextSources.removeAttribute("aria-disabled");
-      location.assign(nextSources.href);
+      location.assign(nextSources.href || "/inbox/connections?step=insurer");
     }
   });
+} else if (nextSources instanceof HTMLButtonElement) {
+  nextSources.addEventListener("click",()=>location.assign("/inbox/connections?step=insurer"));
 }
 const outcome = new URLSearchParams(location.search).get("google");
 if (outcome && googleOutcome) {
@@ -193,6 +204,35 @@ button("#wallet-disconnect",walletStatus,async()=>{
   await send("disconnect-wallet");
   document.querySelector("#wallet-token").value = "";
   document.querySelector("#wallet-details").hidden = true;
+  await refreshSettings();
+});
+document.querySelector("#photos-open")?.addEventListener("click",()=>{
+  const setup=document.querySelector("#photos-setup");
+  setup.open=true;
+  setup.querySelector("summary").focus();
+});
+button("#photos-connect",photosMessage,async()=>{
+  const {token}=await send("apple-photos");
+  document.querySelector("#photos-token").value=token;
+  document.querySelector("#photos-install").hidden=false;
+  photosMessage.textContent="Copy this token before leaving the page.";
+  await refreshSettings();
+});
+button("#photos-copy",photosMessage,async()=>{
+  const input=document.querySelector("#photos-token");
+  try {
+    await navigator.clipboard.writeText(input.value);
+    photosMessage.textContent="Token copied.";
+  } catch {
+    input.select();
+    photosMessage.textContent="The token is selected. Copy it to paste into Shortcuts.";
+  }
+});
+button("#photos-disconnect",photosMessage,async()=>{
+  await send("disconnect-photos");
+  document.querySelector("#photos-token").value="";
+  document.querySelector("#photos-install").hidden=true;
+  photosMessage.textContent="Apple Photos disconnected.";
   await refreshSettings();
 });
 button("#google-disconnect",googleOutcome,async()=>{

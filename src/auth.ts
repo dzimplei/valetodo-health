@@ -165,7 +165,7 @@ export function signOut(request:Request) {
   if (token) db.prepare("DELETE FROM sessions WHERE digest=?").run(digest(token));
   return `${cookie}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
-export const scopes=["wallet","appointments"] as const;
+export const scopes=["wallet","appointments","photos"] as const;
 export type Scope=typeof scopes[number];
 export function issueGrant(account:string,scope:Scope) {
   const token=secret();
