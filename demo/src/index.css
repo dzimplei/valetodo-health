@@ -1,0 +1,9 @@
+@import "tailwindcss";
+html, body, #root { height: 100%; }
+body { margin: 0; background: #e7e5e4; font-family: ui-sans-serif, -apple-system, "Segoe UI", Inter, Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+button { cursor: pointer; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .28s ease-out both; }
+@keyframes bar { from { width: 4%; } to { width: 100%; } }
+.bar { animation: bar 1.6s ease-in-out both; }
+@media print { body { background: #fff; } .no-print { display: none !important; } .shell { box-shadow: none !important; max-width: none !important; } }

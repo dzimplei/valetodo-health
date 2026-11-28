@@ -17,6 +17,7 @@ db.exec("CREATE TABLE IF NOT EXISTS privacy_consent_history (account TEXT NOT NU
 db.exec("CREATE TABLE IF NOT EXISTS billing_routes (id TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE)");
 db.exec("CREATE TABLE IF NOT EXISTS email_codes (id TEXT PRIMARY KEY, email TEXT NOT NULL, proof TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)");
 db.exec("CREATE TABLE IF NOT EXISTS email_code_limits (id TEXT PRIMARY KEY, last_sent INTEGER NOT NULL, window_end INTEGER NOT NULL, count INTEGER NOT NULL)");
+db.exec("CREATE TABLE IF NOT EXISTS google_identities (subject TEXT PRIMARY KEY, account TEXT NOT NULL UNIQUE REFERENCES accounts(id) ON DELETE CASCADE)");
 const legacyPassword = join(statePath,"password.json");
 if (!db.prepare("SELECT id FROM accounts WHERE id = 'owner'").get() && existsSync(legacyPassword)) {
   const old = JSON.parse(readFileSync(legacyPassword,"utf8"));
@@ -83,7 +84,7 @@ export function startEmailCode(address:string) {
   if (!eligibleAddress(address,now)) return {challenge};
   const addressKey=codeProof("limit\0"+address);
   const limit=db.prepare("SELECT last_sent,count FROM email_code_limits WHERE id=?").get(addressKey) as {last_sent:number;count:number}|undefined;
-  if (limit && (limit.last_sent>now-60_000 || limit.count>=4)) return {challenge};
+  if (limit && (limit.last_sent>now-60_000 || limit.count>=4)) return {challenge,limited:true};
   const code=randomInt(1_000_000).toString().padStart(6,"0");
   db.prepare("INSERT INTO email_code_limits VALUES (?,?,?,1) ON CONFLICT(id) DO UPDATE SET last_sent=excluded.last_sent,count=count+1")
     .run(addressKey,now,now+15*60_000);
@@ -94,6 +95,35 @@ export function startEmailCode(address:string) {
 
 export function discardEmailCode(challenge:string) {
   db.prepare("DELETE FROM email_codes WHERE id=?").run(digest(challenge));
+}
+
+function acceptPrivacy(account:Account, consent:unknown, now:number) {
+  if (db.prepare("SELECT 1 FROM privacy_consent WHERE account=? AND version=?").get(account.id,privacyVersion)) return true;
+  if (consent!==privacyVersion || !account.email) return false;
+  if (!find.get(account.email)) {
+    db.prepare("INSERT INTO accounts VALUES (?,?,'','',?) ON CONFLICT(id) DO UPDATE SET email=excluded.email")
+      .run(account.id,account.email,account.admin);
+  }
+  db.prepare("INSERT INTO privacy_consent VALUES (?,?,?) ON CONFLICT(account) DO UPDATE SET version=excluded.version,accepted=excluded.accepted")
+    .run(account.id,privacyVersion,now);
+  db.prepare("INSERT OR IGNORE INTO privacy_consent_history VALUES (?,?,?)").run(account.id,privacyVersion,now);
+  return true;
+}
+
+export function signInWithGoogle(subject:string,email:string,consent:string) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const account=eligibleAddress(email,Date.now());
+    const identity=db.prepare("SELECT subject,account FROM google_identities WHERE subject=? OR account=?").all(subject,account?.id ?? "");
+    if (!account || identity.some(item=>item.subject!==subject || item.account!==account.id) || !acceptPrivacy(account,consent,Date.now())) {
+      db.exec("ROLLBACK");
+      return null;
+    }
+    if (!identity.length) db.prepare("INSERT INTO google_identities VALUES (?,?)").run(subject,account.id);
+    db.prepare("DELETE FROM invites WHERE email=?").run(email);
+    db.exec("COMMIT");
+    return account;
+  } catch (error) { db.exec("ROLLBACK"); throw error; }
 }
 
 export function verifyEmailCode(challenge:unknown,code:unknown,consent:unknown) {
@@ -114,18 +144,9 @@ export function verifyEmailCode(challenge:unknown,code:unknown,consent:unknown) 
       db.exec("COMMIT");
       return null;
     }
-    if (!db.prepare("SELECT 1 FROM privacy_consent WHERE account=? AND version=?").get(account.id,privacyVersion)) {
-      if (consent!==privacyVersion) {
-        db.exec("COMMIT");
-        return {consentRequired:true as const};
-      }
-      if (!find.get(entry.email)) {
-        db.prepare("INSERT INTO accounts VALUES (?,?,'','',?) ON CONFLICT(id) DO UPDATE SET email=excluded.email")
-          .run(account.id,account.email,account.admin);
-      }
-      db.prepare("INSERT INTO privacy_consent VALUES (?,?,?) ON CONFLICT(account) DO UPDATE SET version=excluded.version,accepted=excluded.accepted")
-        .run(account.id,privacyVersion,now);
-      db.prepare("INSERT OR IGNORE INTO privacy_consent_history VALUES (?,?,?)").run(account.id,privacyVersion,now);
+    if (!acceptPrivacy(account,consent,now)) {
+      db.exec("COMMIT");
+      return {consentRequired:true as const};
     }
     db.prepare("DELETE FROM invites WHERE email=?").run(entry.email);
     db.prepare("DELETE FROM email_codes WHERE email=?").run(entry.email);

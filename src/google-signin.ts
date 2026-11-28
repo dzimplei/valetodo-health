@@ -1,0 +1,59 @@
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createRemoteJWKSet, jwtVerify } from "jose";
+import { normalizeEmail, secret, signInWithGoogle } from "./auth";
+import { publicOrigin } from "./origin";
+import { privacyVersion } from "./privacy";
+import { getOrCreateSecret } from "./storage";
+
+const cookieName="__Host-salus-google";
+const cookieFlags="; Path=/; Secure; HttpOnly; SameSite=Lax";
+const callback=publicOrigin+"/inbox/signin/google/callback";
+const client=process.env.VALETODO_GOOGLE_CLIENT_ID;
+const clientSecret=process.env.VALETODO_GOOGLE_CLIENT_SECRET;
+const signingKey=getOrCreateSecret("google-signin.key",32);
+const jwks=createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"),{timeoutDuration:5000});
+const signedState=(value:string)=>createHmac("sha256",signingKey).update(value).digest("base64url");
+export const googleSignInReady=Boolean(client && clientSecret && process.env.VALETODO_GOOGLE_SIGNIN==="1");
+export const clearGoogleSignIn=cookieName+"="+cookieFlags+"; Max-Age=0";
+
+export function startGoogleSignIn(consent:unknown) {
+  if (!googleSignInReady || consent !== privacyVersion) return null;
+  const state=secret(), nonce=secret(), verifier=secret();
+  const payload=Buffer.from(JSON.stringify({state,nonce,verifier,expires:Date.now()+600_000,consent})).toString("base64url");
+  const parameters=new URLSearchParams({client_id:client!, redirect_uri:callback,response_type:"code",
+    scope:"openid email",state,nonce,code_challenge:createHash("sha256").update(verifier).digest("base64url"),
+    code_challenge_method:"S256",prompt:"select_account"});
+  return {target:"https://accounts.google.com/o/oauth2/v2/auth?"+parameters,
+    cookie:cookieName+"="+payload+"."+signedState(payload)+cookieFlags+"; Max-Age=600"};
+}
+
+export async function finishGoogleSignIn(request:Request) {
+  if (!googleSignInReady) return null;
+  const cookie=request.headers.get("cookie")?.split(";").map(value=>value.trim())
+    .find(value=>value.startsWith(cookieName+"="))?.slice(cookieName.length+1);
+  const [payload,signature]=cookie?.split(".")??[];
+  if (!payload || payload.length>2048 || !signature || !/^[\w-]{43}$/.test(signature) ||
+      !timingSafeEqual(Buffer.from(signature),Buffer.from(signedState(payload)))) return null;
+  const {state,nonce,verifier,expires,consent}=JSON.parse(Buffer.from(payload,"base64url").toString("utf8"));
+  const args=new URL(request.url).searchParams;
+  const code=args.get("code");
+  if (expires<Date.now() || state!==args.get("state") || !code || code.length>2048) return null;
+  const response=await fetch("https://oauth2.googleapis.com/token",{
+    method:"POST",redirect:"error",signal:AbortSignal.timeout(8000),
+    body:new URLSearchParams({client_id:client!,client_secret:clientSecret!,redirect_uri:callback,
+      code,code_verifier:verifier,grant_type:"authorization_code"}),
+  });
+  if (!response.ok) return null;
+  const {id_token}=await response.json();
+  if (typeof id_token!=="string") return null;
+  const {payload:identity}=await jwtVerify(id_token,jwks,{
+    issuer:["https://accounts.google.com","accounts.google.com"], audience:client,
+    algorithms:["RS256"], maxTokenAge:"10m", requiredClaims:["exp","iat","sub","nonce"],
+  });
+  const email=normalizeEmail(identity.email);
+  if (!email || !identity.sub || identity.email_verified!==true || identity.nonce!==nonce ||
+      (identity.azp!==undefined && identity.azp!==client)) return null;
+  const domain=email.split("@")[1];
+  if (domain!=="gmail.com" && domain!==identity.hd) return null;
+  return signInWithGoogle(identity.sub,email,consent);
+}

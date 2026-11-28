@@ -17,6 +17,7 @@ import { saveDemoActivity } from "./agent-activity";
 import { maximumBytes, uploadedScreenshot } from "./receipt-file";
 import { salusBrand } from "./salus-html";
 import { publicOrigin as origin } from "./origin";
+import { clearGoogleSignIn, finishGoogleSignIn, googleSignInReady, startGoogleSignIn } from "./google-signin";
 
 const port = Number(process.env.PORT || 5292);
 const prefix = "/inbox";
@@ -82,13 +83,15 @@ function html(content: string, scripts = "") {
 function authPage(signingOut = false, setup = false) {
   if (signingOut) return html('<main class="app auth"><section class="detail auth-card"><h1>Sign out</h1><form id="logout" method="post" action="/inbox/signout" class="form"><button class="primary">Sign out</button><a href="/inbox">Cancel</a></form></section></main>',
     '<script type="module" src="/inbox/signout.js"></script>');
-  const content=`<h2 id="signin-heading">Sign in</h2><p>We’ll email you a six-digit sign-in code.</p>
+  const content=`<h1 id="signin-heading">Sign in</h1>
 <form id="request-code" method="post" action="/inbox/signin/code" class="form"><label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label><button class="primary">Email me a code</button></form>
 <form id="verify-code" method="post" action="/inbox/signin/verify" class="form" hidden><label>Sign-in code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="primary">Verify code</button><button type="button" id="change-email" class="flow-text-button">Use another email or request a new code</button></form>
-<p id="auth-status" role="status" class="meta"></p><a id="privacy-review" href="/inbox/privacy">Privacy and consent</a>`;
-  return html(`<main class="app salus-shell salus-narrow flow-auth"${setup?' data-auth-next="connections"':""}><header class="topbar">${salusBrand}</header>
-<div class="salus-intro"><h1>Medical admin,<br>handled.</h1></div>
-<section class="detail flow-card auth-card" aria-labelledby="signin-heading">${content}</section></main>${privacyDialog()}`, '<script type="module" src="/inbox/auth.js"></script>');
+<p id="auth-status" role="status" class="meta"></p>
+${googleSignInReady ? '<button type="button" class="secondary" id="google-signin">Sign in with Google</button>' : ""}
+<a class="secondary" href="/inbox/test-setup">Skip and load test setup</a>
+<a id="privacy-review" href="/inbox/privacy">Privacy and consent</a>`;
+  return html(`<main class="app salus-shell flow-auth"${setup?' data-auth-next="connections"':""}><header class="topbar">${salusBrand}</header>
+<section class="detail flow-card auth-card" aria-labelledby="signin-heading">${content}</section></main>${privacyDialog(false,true)}`, '<script type="module" src="/inbox/auth.js"></script>');
 }
 
 function sampleViewer(id:string,label:string) {
@@ -121,6 +124,16 @@ const server = createServer(async (req, res) => {
     if (url.pathname !== prefix && !url.pathname.startsWith(prefix + "/")) return send(res, 404, "Not found.");
     const path = url.pathname.slice(prefix.length) || "/";
     if (path === "/healthz" && req.method === "GET") return send(res, 200, "ok");
+    if (path==="/test-setup" && req.method==="GET") {
+      return send(res,200,readFileSync(new URL("test-setup/index.html",assetRoot)),"text/html; charset=utf-8",{
+        "Content-Security-Policy":security["Content-Security-Policy"]+"; connect-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'",
+      });
+    }
+    const demoAsset=path.match(/^\/test-setup-assets\/assets\/([\w-]+\.(js|css))$/);
+    if (demoAsset && (req.method==="GET" || req.method==="HEAD")) {
+      return send(res,200,req.method==="HEAD" ? "" : readFileSync(new URL("test-setup/assets/"+demoAsset[1],assetRoot)),
+        demoAsset[2]==="js" ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8");
+    }
     if (path === "/stripe/webhook" && req.method === "POST") {
       const signature=req.headers["stripe-signature"];
       const raw=await bufferBody(req,256*1024);
@@ -156,12 +169,26 @@ const server = createServer(async (req, res) => {
         if (!email) return json(res,400,{error:"Enter a valid email address."});
         if (!emailSignInReady) return json(res,503,{error:"Sign-in email is temporarily unavailable."});
         if (!allowAttempt(req)) return json(res,429,{error:"Too many code requests. Try again in 15 minutes."});
-        return json(res,202,{challenge:requestEmailCode(email)});
+        const result=await requestEmailCode(email);
+        if ("limited" in result) return json(res,429,{error:"Use the most recent code or wait a minute before requesting another."});
+        if ("unavailable" in result) return json(res,503,{error:"We couldn’t send a code. Try again in a minute."});
+        return json(res,202,result);
       }
       const verified=verifyEmailCode(data?.challenge,data?.code,data?.consent);
       if (!verified) return json(res,401,{error:"That code is invalid or expired. Check the code or request another."});
       if ("consentRequired" in verified) return json(res,200,verified);
       return json(res,200,{onboarding:!withTenant(verified.account.id,setupComplete)},{"Set-Cookie":sessionCookie(verified.account)});
+    }
+    if (path==="/signin/google/start" && req.method==="POST") {
+      if (headers.get("Origin")!==origin || !headers.get("Content-Type")?.startsWith("application/json")) return json(res,403,{error:"Start Google sign-in from Salus."});
+      const login=startGoogleSignIn((await request.json())?.consent);
+      return login ? json(res,200,{target:login.target},{"Set-Cookie":login.cookie}) : json(res,409,{error:"Review the privacy notice before signing in with Google."});
+    }
+    if (path==="/signin/google/callback" && req.method==="GET") {
+      const account=await finishGoogleSignIn(request).catch(()=>null);
+      const next=account ? withTenant(account.id,setupComplete) ? "/inbox" : "/inbox/connections" : "/inbox/setup?google=signin-error";
+      res.writeHead(303,{...security,Location:next,"Set-Cookie":account ? [clearGoogleSignIn,sessionCookie(account)] : clearGoogleSignIn});
+      return res.end();
     }
     const account=signedIn(request);
     if (path==="/claim-demo" && ["GET","POST"].includes(req.method || "")) {
@@ -171,7 +198,10 @@ const server = createServer(async (req, res) => {
         return res.end();
       }
       return withTenant(account.id,async()=>{
-        if (!demoAvailable()) return send(res,404,"The browser demo is unavailable for this account.");
+        if (!demoAvailable()) {
+          if (req.method==="POST") return json(res,503,{error:"The Copilot claim runner is unavailable."});
+          return send(res,503,html(`<main class="app salus-shell salus-narrow"><header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header><section class="detail flow-card"><h1>Test claim</h1><p>The Copilot claim runner is unavailable. You can still try sample receipts and simulated claims.</p><a class="secondary flow-button" href="/inbox/test-setup">Load test setup</a></section></main>`),"text/html; charset=utf-8");
+        }
         if (req.method==="GET") return send(res,200,html(`
 <main class="app salus-shell salus-demo"><header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header>
 <div class="flow-columns claim-columns"><section class="detail flow-card"><h1>Try a test claim</h1><p class="meta">Watch Copilot submit a receipt to the sample insurer and carry the unreimbursed expense into the Revenue sandbox.</p>
@@ -341,7 +371,7 @@ ${sampleViewer("sample","Test insurer")}${sampleViewer("sample-revenue","Revenue
         return send(res,200,html(portalsPage(browserAvailable(account.id))),"text/html; charset=utf-8");
       }
       if (path === "/") {
-        if (!account) return send(res,401,authPage(),"text/html; charset=utf-8");
+        if (!account) return send(res,200,authPage(),"text/html; charset=utf-8");
         if (!withTenant(account.id,setupComplete)) {
           res.writeHead(303,{...security,Location:"/inbox/connections"});
           return res.end();
@@ -349,6 +379,7 @@ ${sampleViewer("sample","Test insurer")}${sampleViewer("sample-revenue","Revenue
         return send(res, 200, html('<div id="root"></div>', '<script type="module" src="/inbox/app.js"></script>'), "text/html; charset=utf-8");
       }
       if (path === "/setup") {
+        if (account) return send(res,303,"","text/plain",{Location:withTenant(account.id,setupComplete) ? "/inbox" : "/inbox/connections"});
         return send(res,200,authPage(false,true),"text/html; charset=utf-8");
       }
       if (path === "/signout" && loggedIn) return send(res, 200, authPage(true), "text/html; charset=utf-8");

@@ -21,7 +21,7 @@ function privacyDetails() {
 <p><a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng" target="_blank" rel="noopener noreferrer">Read the GDPR</a></p></section>`;
 }
 
-export function privacyDialog(demo = false) {
+export function privacyDialog(demo = false, testSetup = false) {
   const permission = demo
     ? "I agree to use this demo with sample data."
     : "I explicitly consent to Valetodo processing my health-related receipts and appointment and payment signals to organise expenses, prepare claim and tax drafts, and send reminders I enable.";
@@ -41,6 +41,7 @@ export function privacyDialog(demo = false) {
 <p id="privacy-feedback" role="status" class="meta"></p>
 </form>
 <a class="flow-privacy-link" href="/inbox/privacy" target="_blank" rel="noopener">Read the full privacy notice</a>
+${testSetup ? '<a class="flow-privacy-link" href="/inbox/test-setup">Skip and load test setup</a>' : ""}
 </dialog>`;
 }
 

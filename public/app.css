@@ -248,10 +248,13 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh;background:#e7e5e4}
 .salus-shell .form :is(input,select):focus-visible{outline:2px solid #0f766e66;outline-offset:1px}
 .salus-narrow{--shell-width:clamp(36rem,76vw,68rem)}
 .salus-intro{margin:12px 0 18px}
-.salus-shell.flow-auth .salus-intro{margin:16px 0 22px}
-.salus-shell.flow-auth .auth-card{margin:0}
-.salus-shell.flow-auth .auth-card h2{font-size:1.25rem}
-.salus-shell.flow-auth .auth-card > p:first-of-type{font-size:.94rem;color:var(--muted);margin-top:5px}
+.salus-shell.flow-auth{--shell-width:100vw}
+.salus-shell.flow-auth .auth-card{display:grid;gap:12px;width:min(100%,40rem);margin:clamp(1rem,5vh,3rem) auto 0;padding:clamp(16px,3vw,30px)}
+.salus-shell.flow-auth .auth-card h1{margin:0 0 6px}
+.salus-shell.flow-auth .auth-card .form{max-width:none}
+.salus-shell.flow-auth .auth-card .secondary{display:flex;justify-content:center;align-items:center}
+.salus-shell.flow-auth #auth-status{margin:0}
+.salus-shell.flow-auth #auth-status:empty{display:none}
 .salus-shell .flow-receipt{margin-top:12px}
 .salus-shell .claim-columns,.salus-shell .portal-columns{margin-top:14px}
 .salus-shell .salus-connection-card{margin:0 0 12px}
@@ -300,10 +303,8 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh;background:#e7e5e4}
 @media(max-width:740px){.salus-shell .portal-actions{grid-row:auto}}
 @media(min-width:741px){.salus-dashboard .workspace{grid-template-columns:minmax(220px,.65fr) minmax(0,1.35fr)}}
 @media(min-width:840px){
-  .salus-shell.flow-auth,.salus-shell.flow-connections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 22px;align-content:start;align-items:start}
-  .salus-shell:is(.flow-auth,.flow-connections)>.topbar,.flow-connections>.salus-intro{grid-column:1/-1}
-  .salus-shell.flow-auth .salus-intro{margin-block:clamp(2rem,7vw,6rem);align-self:center}
-  .salus-shell.flow-auth .auth-card{margin-block:clamp(1rem,4vw,4rem)}
+  .salus-shell.flow-connections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 22px;align-content:start;align-items:start}
+  .salus-shell.flow-connections>.topbar,.flow-connections>.salus-intro{grid-column:1/-1}
   .salus-shell.flow-connections .salus-connection-card{margin:0}
   .salus-shell.flow-connections .salus-test-link{grid-column:1/-1;justify-self:start;width:auto}
   .salus-shell .flow-receipt{max-width:unset;width:min(100%,620px)}

@@ -6,11 +6,12 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "node scripts/build.mjs && vite build --config demo/vite.config.ts",
     "start": "node --env-file-if-exists=.env server.mjs",
     "test": "npm run build && python3 tests/billing-smoke.py"
   },
   "dependencies": {
+    "jose": "6.2.6",
     "lucide-react": "0.460.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
@@ -18,6 +19,9 @@
     "zod": "3.25.76"
   },
   "devDependencies": {
-    "esbuild": "0.28.0"
+    "@tailwindcss/vite": "4.2.1",
+    "esbuild": "0.28.0",
+    "tailwindcss": "4.2.1",
+    "vite": "6.4.3"
   }
 }

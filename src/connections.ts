@@ -127,6 +127,7 @@ ${onboarding?'<button class="primary" id="finish-setup" type="button" disabled h
 <button type="button" id="wallet-connect" class="primary">Set up iPhone Shortcut</button><div id="wallet-details" hidden><label>Authorization header<input id="wallet-token" type="text" readonly></label><p class="meta">Send a POST with JSON to <code>${publicOrigin}/inbox/api?action=signal</code>.</p><p class="meta">Use source <code>apple-wallet</code>, the merchant as <code>provider</code>, a unique <code>externalId</code>, the <code>occurredAt</code> timestamp and the optional <code>amount</code> in cents. Add <code>&amp;test=1</code> to verify the connection.</p></div>
 </section>
 <section class="detail flow-card salus-connection-card"><h2>Receipt reminders</h2><button id="push-enable" class="secondary" type="button" hidden>Enable notifications</button><p id="push-status" role="status" class="meta"></p></section>
+${onboarding?'<a class="secondary flow-button salus-test-link" href="/inbox/test-setup">Skip and load test setup</a>':""}
 ${privateLinks?'<a class="secondary flow-button salus-test-link" href="/inbox/claim-demo">Try test claim</a>':""}
 ${onboarding?"":salusTabs("connections")}</main>`;
 }

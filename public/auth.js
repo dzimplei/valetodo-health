@@ -3,9 +3,24 @@ import { bindPrivacyDialog } from "./privacy-dialog.js";
 const emailForm = document.querySelector("#request-code");
 const codeForm = document.querySelector("#verify-code");
 const status = document.querySelector("#auth-status");
+const pendingCode = "salus-email-challenge";
+function rememberChallenge(value) {
+  try {
+    if (value) sessionStorage.setItem(pendingCode, value);
+    else sessionStorage.removeItem(pendingCode);
+  } catch { /* storage is optional */ }
+}
 let challenge;
+try { challenge = sessionStorage.getItem(pendingCode) || undefined; } catch { /* storage is optional */ }
 let consent;
 const heading=document.querySelector("#signin-heading");
+const googleButton=document.querySelector("#google-signin");
+
+function showCode() {
+  emailForm.hidden = true;
+  codeForm.hidden = false;
+  heading.textContent = "Check your email";
+}
 
 async function submit(path, body) {
   const response = await fetch("/inbox/signin/" + path, {
@@ -13,14 +28,15 @@ async function submit(path, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error);
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) throw new Error(result?.error || "Salus couldn’t complete the request. Try again.");
   return result;
 }
 
 if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 
 function finishSignIn(result) {
+  rememberChallenge();
   const query = new URLSearchParams(location.search);
   const destination=document.querySelector("[data-auth-next]")?.dataset.authNext ?? query.get("next");
   const visit=query.get("visit");
@@ -50,7 +66,7 @@ const verify = consent => submit("verify", {challenge,code:codeForm.elements.cod
 const openPrivacy = bindPrivacyDialog(async version => {
   consent=version;
   if (!challenge || !codeForm.elements.code.checkValidity()) {
-    emailForm.elements.email.focus();
+    (challenge ? codeForm.elements.code : emailForm.elements.email).focus();
     status.textContent="";
     return;
   }
@@ -65,7 +81,24 @@ document.querySelector("#privacy-review").addEventListener("click", event => {
   event.preventDefault();
   openPrivacy(!consent);
 });
+if (challenge) showCode();
 openPrivacy(true);
+if (new URLSearchParams(location.search).get("google")==="signin-error") {
+  status.textContent="Google sign-in didn’t complete. Try again or use an email code.";
+}
+
+googleButton?.addEventListener("click", async () => {
+  if (!consent) { openPrivacy(true); return; }
+  googleButton.disabled=true;
+  status.textContent="";
+  try {
+    const {target}=await submit("google/start",{consent});
+    location.assign(target);
+  } catch (error) {
+    status.textContent=error.message;
+    googleButton.disabled=false;
+  }
+});
 
 emailForm.addEventListener("submit", async event => {
   event.preventDefault();
@@ -76,11 +109,10 @@ emailForm.addEventListener("submit", async event => {
   try {
     const result = await submit("code", { email: emailForm.elements.email.value });
     challenge = result.challenge;
-    emailForm.hidden = true;
-    codeForm.hidden = false;
-    heading.textContent="Check your email";
+    rememberChallenge(challenge);
+    showCode();
     codeForm.elements.code.focus();
-    status.textContent = "If this address has access, a code will arrive shortly. Check your spam folder if you don’t see it.";
+    status.textContent = "Enter the most recent six-digit code. Check spam if it hasn’t arrived.";
   } catch (error) {
     status.textContent = error.message || "Could not request a code. Try again.";
   } finally {
@@ -109,6 +141,7 @@ codeForm.addEventListener("submit", async event => {
 
 document.querySelector("#change-email").addEventListener("click", () => {
   challenge = undefined;
+  rememberChallenge();
   codeForm.reset();
   codeForm.hidden = true;
   emailForm.hidden = false;

@@ -1,6 +1,7 @@
 /node_modules/
 /server.mjs
 /public/app.js
+/public/test-setup/
 /state/
 /qa*/
 __pycache__/
