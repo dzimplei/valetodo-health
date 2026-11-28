@@ -4,6 +4,7 @@ import { Heading } from "@astryxdesign/core/Text";
 import { SalusNavigation } from "./salus-ui";
 import type { Insurer } from "./insurers";
 import type { CopilotTrace } from "./copilot-session";
+import type { ClaimApproval } from "./claim-approval";
 
 export type Visit = {
   id: string;
@@ -23,6 +24,7 @@ export type InboxData = {
   files: Attachment[];
   claims?: {browser: boolean; agent: boolean; insurer: Insurer | null; runs: {visit_id: string; state: string}[]};
   copilot?: {read: CopilotTrace | null} | null;
+  approvals?: ClaimApproval[];
   revenue?: {state: "running" | "saving" | "saved" | "sign_in" | "review" | "unknown" | "unavailable"} | null;
 };
 
@@ -37,7 +39,8 @@ export function unreimbursed(visit:Visit) {
 }
 
 export function insuranceStatus(visit:Visit, state?:string) {
-  if (state === "running" || state === "submitting") return "Submitting";
+  if (state === "running") return "Preparing claim";
+  if (state === "submitting") return "Submitting";
   if (visit.status === "submission_unknown") return "Check submission";
   if (visit.status === "settled") return "Settled";
   if (visit.status === "no_reimbursement") return "No reimbursement";
@@ -67,7 +70,7 @@ export async function request<T = unknown>(path = "", body?: object): Promise<T>
 function taxStatus(visit:Visit) {
   switch(visit.revenue_state) {
     case "saved": return "Receipt added to Revenue";
-    case "running":
+    case "running": return "Preparing Revenue receipt";
     case "saving": return "Sending to Revenue";
     case "sign_in":
     case "review":

@@ -1,4 +1,4 @@
-import { env, withTenant } from "./storage";
+import { accountId, env, withTenant } from "./storage";
 import { accessGrant, signedIn } from "./auth";
 import { setupComplete, verifyWallet } from "./connections";
 import { saveAppointment } from "./appointments";
@@ -12,6 +12,7 @@ import { getAgentActivity, getAgentScreenshot } from "./agent-activity";
 import { copilotTrace } from "./copilot-session";
 import { insurerIds, type Insurer } from "./insurers";
 import { billingOverview, cancelFeeCheckout, reconcileFeeCheckout, recordTaxRelief, startFeeCheckout } from "./billing";
+import { decideClaimApproval, visitClaimApprovals } from "./claim-approval";
 
 const statuses = ["check_visit", "needs_receipt", "receipt_received", "submission_unknown", "submitted", "reimbursement_pending", "settled", "no_reimbursement", "dismissed"] as const;
 type Status = typeof statuses[number];
@@ -110,6 +111,7 @@ async function readInbox(request: Request) {
   const selected=visitId.safeParse(params.get("visit"));
   const revenue=selected.success ? revenueOverview(selected.data) : null;
   return json({ visits: visits.results, files: files.results, signals: signals.results, billing:billingOverview(), claims:claimOverview(),revenue,
+    approvals:selected.success ? visitClaimApprovals(selected.data) : [],
     activity:getAgentActivity(selected.success?selected.data:undefined),copilot:selected.success?copilotTrace(selected.data):null });
 }
 
@@ -265,6 +267,11 @@ async function changeInbox(request: Request, action: string | null, scope?: stri
       return await receiveSignal({...event.data,confirmed:!category.quiet},user,!category.quiet);
     }
     if (action === "update") return await updateVisit(body, user);
+    if (action === "claim-approval") {
+      if (request.headers.get("Origin")!==new URL(request.url).origin) return failure("Respond to the approval from Salus.",403);
+      return decideClaimApproval(body,accountId(),"visit")
+        ? json({ok:true}) : failure("This approval request is no longer active.",409);
+    }
     if (action === "submit-claim") {
       if (request.headers.get("Origin")!==new URL(request.url).origin) return failure("Start the claim from Valetodo.",403);
       const result=await startClaim(body);

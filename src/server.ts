@@ -22,6 +22,7 @@ import { maximumBytes, uploadedScreenshot } from "./receipt-file";
 import { mailIcon, salusBrand, testSetupIcon, renderButton, renderTextInput } from "./salus-html";
 import { publicOrigin as origin } from "./origin";
 import { clearGoogleSignIn, finishGoogleSignIn, googleSignInReady, startGoogleSignIn } from "./google-signin";
+import { ClaimApprovalStopped, decideClaimApproval, waitForClaimApproval, type ApproveClaim } from "./claim-approval";
 
 const port = Number(process.env.PORT || 5292);
 const prefix = "/inbox";
@@ -269,6 +270,13 @@ const server = createServer(async (req, res) => {
         return json(res,409,{error:"This browser connection expired. Open it again."});
       });
     }
+    if (path==="/claim-demo/approval" && req.method==="POST") {
+      if (headers.get("Origin")!==origin) return json(res,403,{error:"Respond to the approval from Salus."});
+      if (!headers.get("Content-Type")?.startsWith("application/json")) return json(res,415,{error:"Send JSON."});
+      const body=await request.json().catch(()=>null);
+      return decideClaimApproval(body,account?.id ?? null,"demo")
+        ? json(res,200,{ok:true}) : json(res,409,{error:"This approval request is no longer active."});
+    }
     if (path==="/claim-demo" && ["GET","POST"].includes(req.method || "")) {
       const guest=!account;
       const tenant=account?.id ?? randomUUID();
@@ -285,7 +293,13 @@ const server = createServer(async (req, res) => {
 ${guest ? '<p class="meta">Use a built-in test receipt to try the sample insurer and Revenue.</p>'
   : '<label>Receipt image <input name="file" type="file" accept="image/png,image/jpeg,image/webp"></label><p class="meta">Use the sample receipt or send a test image to Codex.</p>'}
 ${renderButton({label:"Run test claim",variant:"primary",type:"submit"})}</form>
-<p id="sample-status" role="status" class="meta"></p><div id="sample-outcome" hidden><dl class="facts">
+<p id="sample-status" role="status" class="meta"></p>
+<section id="sample-approval" aria-labelledby="sample-approval-title" hidden>
+<h2 id="sample-approval-title"></h2><p id="sample-approval-details"></p><div class="receipt-actions">
+${renderButton({label:"Approve submission",variant:"primary",type:"button",id:"sample-approve"})}
+${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
+</div></section>
+<div id="sample-outcome" hidden><dl class="facts">
 <div id="sample-copilot-outcome" hidden><dt>Codex session</dt><dd id="sample-copilot"></dd></div>
 <div><dt>Sample claim reference</dt><dd id="sample-reference"></dd></div>
 <div><dt>Receipt amount</dt><dd id="sample-paid"></dd></div>
@@ -298,6 +312,7 @@ ${renderButton({label:"Run test claim",variant:"primary",type:"submit"})}</form>
 <div class="claim-demo-screen"><img id="sample-confirmation" class="receipt-demo-confirmation" alt="" hidden><span id="sample-cursor" class="claim-demo-cursor" aria-hidden="true" hidden></span></div>
 </figure></div></main>`,'<script type="module" src="/inbox/claim-demo.js"></script>'),"text/html; charset=utf-8",{"Content-Security-Policy":security["Content-Security-Policy"]+"; img-src 'self' blob:"});
         if (headers.get("Origin")!==origin) return json(res,403,{error:"Run the sample from Valetodo."});
+        if (headers.get("Accept")!=="application/x-ndjson") return json(res,406,{error:"Open the Salus claim page to approve each submission."});
         let upload;
         if (guest) {
           if (!headers.get("Content-Type")?.startsWith("application/json")) return json(res,415,{error:"The guest demo uses the built-in sample receipt."});
@@ -311,39 +326,42 @@ ${renderButton({label:"Run test claim",variant:"primary",type:"submit"})}</form>
           try { upload=await uploadedScreenshot((await request.formData()).get("file")); }
           catch { return json(res,415,{error:"Choose a PNG, JPEG or WebP screenshot under 10 MB."}); }
         }
-        const streaming=headers.get("Accept")==="application/x-ndjson";
         const update=(message:object)=>{
-          if (streaming && !res.destroyed) res.write(JSON.stringify(message)+"\n");
+          if (!res.destroyed) res.write(JSON.stringify(message)+"\n");
         };
-        if (streaming) {
-          res.writeHead(200,{...security,"Content-Type":"application/x-ndjson","Cache-Control":"private, no-store, no-transform","X-Accel-Buffering":"no"});
-          update({stage:upload?"reading":"starting"});
-        }
-        const heartbeat=streaming ? setInterval(()=>update({stage:"running"}),10_000) : undefined;
-        const watch=(portal:"demo"|"demo-revenue")=>streaming ? ()=>{
+        res.writeHead(200,{...security,"Content-Type":"application/x-ndjson","Cache-Control":"private, no-store, no-transform","X-Accel-Buffering":"no"});
+        update({stage:upload?"reading":"starting"});
+        const controller=new AbortController();
+        const disconnected=()=>controller.abort();
+        res.once("close",disconnected);
+        const heartbeat=setInterval(()=>update({stage:"running"}),10_000);
+        const approve:ApproveClaim=details=>waitForClaimApproval(details,{owner:account?.id ?? null,signal:controller.signal,
+          onPending:approval=>update({stage:"approval",approval})});
+        const watch=(portal:"demo"|"demo-revenue")=>()=>{
           if (portal==="demo") update({stage:"insurer-open"});
           return streamDemoBrowser(portal,res);
-        } : undefined;
+        };
+        const frame=(preview?:{type:string;image:string})=>preview && {type:preview.type,image:Buffer.from(preview.image,"base64")};
+        const saveActivity=(entry:Parameters<typeof saveDemoActivity>[0])=>{
+          if (!guest) try { saveDemoActivity(entry); }
+          catch { console.warn("Could not save demo claim activity"); }
+        };
         try {
-          const {values,receipt,...result}=await runClaimDemo(upload,watch("demo"));
+          const {values,receipt,...result}=await runClaimDemo(approve,upload,watch("demo"));
+          saveActivity({kind:"demo_insurer_submitted",provider:"demo",amount:result.paid,reference:result.reference,frame:frame(result.preview)});
           update({stage:"insurer",result});
-          const tax=await runRevenueDemo({date:values.date,paid:result.paid,reimbursed:result.settlement},receipt,watch("demo-revenue")).catch(()=>null);
-          if (!guest) try {
-            const frame=(preview?:{type:string;image:string})=>preview && {type:preview.type,image:Buffer.from(preview.image,"base64")};
-            saveDemoActivity({kind:"demo_insurer_submitted",provider:"demo",amount:result.paid,reference:result.reference,frame:frame(result.preview)});
-            if (tax) saveDemoActivity({kind:"demo_revenue_filed",provider:"demo-revenue",amount:result.unreimbursed,reference:tax.reference,frame:frame(tax.preview)});
-          } catch {console.warn("Could not save demo claim activity");}
-          const complete={...result,tax};
-          if (!streaming) return json(res,200,complete);
-          update({stage:"finished",result:complete});
-        } catch {
-          const error=upload ? "The screenshot test could not complete. Check that the provider, paid date and total are readable." :
-            "The test insurer did not confirm the claim. Try again in a moment.";
-          if (!streaming) return json(res,422,{error});
-          update({stage:"error",error});
+          const tax=await runRevenueDemo({date:values.date,paid:result.paid,reimbursed:result.settlement},receipt,approve,watch("demo-revenue"))
+            .catch(error=>{ if (error instanceof ClaimApprovalStopped) throw error; return null; });
+          if (tax) saveActivity({kind:"demo_revenue_filed",provider:"demo-revenue",amount:result.unreimbursed,reference:tax.reference,frame:frame(tax.preview)});
+          update({stage:"finished",result:{...result,tax}});
+        } catch (error) {
+          if (error instanceof ClaimApprovalStopped) update({stage:"stopped",reason:error.reason});
+          else update({stage:"error",error:upload ? "The screenshot test could not complete. Check that the provider, paid date and total are readable." :
+            "The test insurer did not confirm the claim. Try again in a moment."});
         } finally {
           clearInterval(heartbeat);
-          if (streaming && !res.destroyed) res.end();
+          res.off("close",disconnected);
+          if (!res.destroyed) res.end();
           if (guest) guestDemoRunning=false;
         }
         return;

@@ -6,6 +6,7 @@ import { browserAvailable, browserCommand, browserFrame, claimBrowser, isBrowser
 import { getConnections } from "./connections";
 import { treatments } from "./insurers";
 import { activityStatement, type ActivityImage } from "./agent-activity";
+import { waitForClaimApproval, type ApproveClaim } from "./claim-approval";
 
 type Insurer = Exclude<Provider,"revenue">;
 type State = "running" | "submitting" | "submitted" | "sign_in" | "review" | "unknown" | "unavailable";
@@ -92,7 +93,7 @@ export async function startClaim(body:unknown) {
   const account=accountId();
   if (!browserAvailable(account) || !claimProviderReady()) return {status:503,error:"Automated claim submission is unavailable right now."};
   const parsed=input.safeParse(body);
-  if (!parsed.success) return {status:400,error:"Choose a receipt and treatment, confirm the amount, and approve submission."};
+  if (!parsed.success) return {status:400,error:"Choose a receipt and treatment, then confirm the amount to prepare the claim."};
   const claim=parsed.data;
   if (claim.date && claim.date>dateFormat.format(new Date())) return {status:400,error:"Enter the treatment date from your receipt."};
   if (active.has(account)) return {status:409,error:"A claim is already running for this account."};
@@ -125,6 +126,7 @@ async function executeClaim(account:string,run:Run,visit:Visit,insurer:Insurer,c
   let attached=false;
   let portalOpened=false;
   let reference:string|null=null;
+  let submitIndex:number|undefined;
   let screenshot:ActivityImage|null=null;
   const details={practitioner:claim.practitioner ?? visit.provider,date:claim.date ?? dateFormat.format(new Date(visit.occurred_at)),
     amount:(claim.amount/100).toFixed(2),treatment:claim.treatment};
@@ -160,15 +162,22 @@ async function executeClaim(account:string,run:Run,visit:Visit,insurer:Insurer,c
           return result;
         }
         if (op==="submit" && !requiresReview && attached && checked.has("date") && checked.has("amount") && checked.has("treatment")) {
-          const current=db().prepare("SELECT id FROM visits WHERE id=? AND owner='owner' AND status='receipt_received' AND reference IS NULL AND updated_at=?")
-            .bind(visit.id,visit.updated_at).first();
-          if (!current) return {error:"This visit changed during the claim run."};
-          if (runState(run,"submitting").meta.changes!==1) return {error:"This run is no longer active."};
-          attempted=true;
-          return claimBrowser(insurer,{op,index});
+          const page=await inspect();
+          if (!page.login && !page.requiresReview && page.actions.some(action=>action.op==="submit" && action.index===index)) {
+            submitIndex=index;
+            return {awaitingApproval:true};
+          }
         }
         return {error:"The submission needs a receipt, amount, date and matching treatment."};
       }),"insurance",{receipt:file,visit:visit.id});
+      if (submitIndex!==undefined) {
+        await waitForClaimApproval({kind:"insurer",provider:insurer,amount:claim.amount,date:details.date},{owner:account,visit:visit.id});
+        const current=db().prepare("SELECT id FROM visits WHERE id=? AND owner='owner' AND status='receipt_received' AND reference IS NULL AND updated_at=?")
+          .bind(visit.id,visit.updated_at).first();
+        if (!current || runState(run,"submitting").meta.changes!==1) return;
+        attempted=true;
+        await claimBrowser(insurer,{op:"submit",index:submitIndex});
+      }
       if (attempted && !reference) await inspect();
       if (reference) {
         const frame=await browserFrame(insurer).catch(()=>null);
@@ -223,7 +232,7 @@ function sampleReceipt() {
 }
 
 export const demoAvailable=()=>browserAvailable(accountId()) && claimProviderReady();
-export async function runClaimDemo(upload?:ReceiptFile|null,onOpen?:()=>()=>void) {
+export async function runClaimDemo(approve:ApproveClaim,upload?:ReceiptFile|null,onOpen?:()=>()=>void) {
   const demo="demo";
   const receipt=upload ?? sampleReceipt();
   const extracted=upload ? await readReceiptWithAgent(upload) : null;
@@ -236,7 +245,7 @@ export async function runClaimDemo(upload?:ReceiptFile|null,onOpen?:()=>()=>void
   return withClaimBrowser(demo,async()=>{
     const filled=new Set<string>();
     let receiptAttached=false;
-    let submitted=false;
+    let submitIndex:number|undefined;
     const run=await runClaimAgent(async({op,index,field,dateStyle})=>{
       if (op==="case") return {treatment:values.treatment,sandbox:true};
       if (op==="inspect") {
@@ -250,9 +259,9 @@ export async function runClaimDemo(upload?:ReceiptFile|null,onOpen?:()=>()=>void
           return action.op==="click" && (!filling || ready) && action.label!=="Back";
         });
         return {actions,requiresReview:page.requiresReview,login:page.login,confirmed:Boolean(page.reference),
-          completedFields:[...filled],receiptAttached,attempted:submitted};
+          completedFields:[...filled],receiptAttached};
       }
-      if (submitted || !Number.isInteger(index)) return {error:"Inspect for current controls or confirmation."};
+      if (!Number.isInteger(index)) return {error:"Inspect for current controls or confirmation."};
       if (op==="click") {
         const result=await claimBrowser<object>(demo,{op,index});
         // The sample form reads its uploaded file before opening the review screen.
@@ -270,11 +279,17 @@ export async function runClaimDemo(upload?:ReceiptFile|null,onOpen?:()=>()=>void
         return result;
       }
       if (op==="submit" && receiptAttached && filled.size===4) {
-        submitted=true;
-        return claimBrowser(demo,{op,index});
+        const page=await claimBrowser<Portal>(demo,{op:"inspect"});
+        if (!page.login && !page.requiresReview && page.actions.some(action=>action.op==="submit" && action.index===index)) {
+          submitIndex=index;
+          return {awaitingApproval:true};
+        }
       }
       return {error:"Use the sample form and attach its receipt before submitting."};
     },"insurance",{receipt});
+    if (submitIndex===undefined) throw new Error("The sample claim did not reach the review step.");
+    await approve({kind:"insurer",amount:paid,date:values.date});
+    await claimBrowser(demo,{op:"submit",index:submitIndex});
     const {reference,settlement}=await claimBrowser<Portal>(demo,{op:"inspect"});
     if (!reference || !/^SAMPLE-1[A-F0-9]+$/.test(reference) || settlement===undefined || settlement>paid) {
       throw new Error("The sample portal did not confirm submission.");

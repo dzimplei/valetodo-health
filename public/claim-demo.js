@@ -7,9 +7,61 @@ const confirmation = document.querySelector("#sample-confirmation");
 const viewer = document.querySelector("#sample-browser");
 const browserTitle = document.querySelector("#sample-browser-title");
 const cursor = document.querySelector("#sample-cursor");
+const approvalPanel = document.querySelector("#sample-approval");
+const approvalTitle = document.querySelector("#sample-approval-title");
+const approvalDetails = document.querySelector("#sample-approval-details");
+const approveButton = document.querySelector("#sample-approve");
+const declineButton = document.querySelector("#sample-decline");
 const guest = form.hasAttribute("data-guest");
 const money = new Intl.NumberFormat("en-IE", {style:"currency",currency:"EUR"});
 let confirmationUrl;
+let activeApproval;
+let insurerSubmitted = false;
+
+function clearApproval() {
+  activeApproval = undefined;
+  approvalPanel.hidden = true;
+}
+
+function showApproval(approval) {
+  activeApproval = approval;
+  const insurer = approval.kind === "insurer";
+  approvalTitle.textContent = insurer ? "Submit the test insurer claim?" : "Submit the Revenue test claim?";
+  approvalDetails.textContent = (insurer ? "Receipt total " : "Unreimbursed expense ") +
+    money.format(approval.amount / 100) + " · " + approval.date;
+  approveButton.disabled = false;
+  declineButton.disabled = false;
+  approvalPanel.hidden = false;
+  status.textContent = "Codex is waiting for your approval.";
+  approvalTitle.tabIndex = -1;
+  approvalTitle.focus();
+}
+
+async function respond(approve) {
+  const current = activeApproval;
+  if (!current) return;
+  approveButton.disabled = true;
+  declineButton.disabled = true;
+  try {
+    const response = await fetch("/inbox/claim-demo/approval", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({id:current.id,approve}),
+    });
+    if (!response.ok) throw new Error((await response.json()).error);
+    if (activeApproval !== current) return;
+    clearApproval();
+    status.textContent = approve ? "Submitting the approved test claim…" : "Stopping the test…";
+  } catch (error) {
+    if (activeApproval !== current) return;
+    status.textContent = error.message || "Could not send your decision.";
+    approveButton.disabled = false;
+    declineButton.disabled = false;
+  }
+}
+
+approveButton.addEventListener("click", () => void respond(true));
+declineButton.addEventListener("click", () => void respond(false));
 
 function showBrowser(frame, portal, live = false) {
   if (!frame?.image || !["image/png","image/jpeg"].includes(frame.type)) return;
@@ -77,9 +129,17 @@ async function watchRun(response) {
           status.textContent = "Codex is reading your receipt…";
         } else if (update.stage === "insurer-open") {
           status.textContent = "Codex is working in the sample insurer’s browser…";
+        } else if (update.stage === "approval") {
+          showApproval(update.approval);
         } else if (update.stage === "insurer") {
+          clearApproval();
+          insurerSubmitted = true;
           showInsurer(update.result);
-          status.textContent = "Sample insurer confirmed. Running the Revenue test…";
+          status.textContent = "Sample insurer confirmed. Codex is preparing the Revenue test…";
+        } else if (update.stage === "stopped") {
+          const message = update.reason === "expired" ? "Approval expired." : "Test stopped.";
+          status.textContent = message + (insurerSubmitted ? " The insurer test was submitted. Revenue was skipped." : " The insurer test is still a draft.");
+          return;
         } else if (update.stage === "finished") {
           showRevenue(update.result);
           return;
@@ -102,6 +162,7 @@ form.addEventListener("submit", async event => {
 
   const button = form.querySelector("button");
   button.disabled = true;
+  insurerSubmitted = false;
   outcome.hidden = true;
   revenueOutcome.hidden = true;
   copilotOutcome.hidden = true;
@@ -120,13 +181,12 @@ form.addEventListener("submit", async event => {
       await watchRun(response);
       return;
     }
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
-    showInsurer(result);
-    showRevenue(result);
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result.error || "Could not open the test claim stream.");
   } catch (error) {
     status.textContent = error.message || "The test claim could not run.";
   } finally {
+    clearApproval();
     if (browserTitle.textContent.endsWith(" · Live browser")) {
       browserTitle.textContent = browserTitle.textContent.replace(" · Live browser"," · Last frame");
       confirmation.alt = browserTitle.textContent;

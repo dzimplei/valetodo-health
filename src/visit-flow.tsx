@@ -8,6 +8,7 @@ import { date, day, insuranceStatus, money, request, toCents, unreimbursed, type
 import { SalusNavigation } from "./salus-ui";
 import { insurers, revenuePortal, treatments, type Insurer } from "./insurers";
 import type { ReceiptReading } from "./claim-agent";
+import type { ClaimApproval } from "./claim-approval";
 
 const route = new URLSearchParams(location.search);
 const visitId = route.get("visit") ?? "";
@@ -133,7 +134,7 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
       {pending && <p className="meta" role="status">{pending}</p>}
       {draft && <ReceiptFields draft={draft}/>}
       {file && (visit || draft) && <footer className="receipt-actions">
-        {canSubmit && !visit && <Button variant="primary" size="lg" type="submit" value="claim" isDisabled={Boolean(pending)} label="Save and submit to insurer"/>}
+        {canSubmit && !visit && <Button variant="primary" size="lg" type="submit" value="claim" isDisabled={Boolean(pending)} label="Save and prepare insurer claim"/>}
         <Button variant={canSubmit && !visit ? "secondary" : "primary"} size="lg" type="submit" value="save"
           isDisabled={Boolean(pending)} label={canSubmit && !visit ? "Save only" : "Save receipt"}/>
       </footer>}
@@ -146,6 +147,32 @@ function ClaimSection({title, status, children}:{title:string;status:string;chil
     <header className="receipt-section-heading"><Heading level={2}>{title}</Heading><p className="meta" role="status">{status}</p></header>
     {children}
   </Card>;
+}
+
+function ClaimApprovalControls({approval, recipient, reload}:{approval:ClaimApproval;recipient:string;reload:()=>Promise<void>}) {
+  const [pending,setPending] = useState(false);
+  const [error,setError] = useState("");
+  const insurance = approval.kind === "insurer";
+  async function decide(approve:boolean) {
+    setPending(true);
+    setError("");
+    try {
+      await request("?action=claim-approval",{id:approval.id,approve});
+      await reload();
+    } catch (problem) {
+      setError(problemText(problem));
+      setPending(false);
+    }
+  }
+  return <section aria-label={insurance ? "Approve insurer claim" : "Approve Revenue receipt"}>
+    <Heading level={3}>{insurance ? "Submit this claim?" : "Save this receipt to Revenue?"}</Heading>
+    <p>{recipient} · {money(approval.amount)} · {approval.date}</p>
+    {error && <p className="error" role="alert">{error}</p>}
+    <div className="receipt-actions">
+      <Button variant="primary" size="lg" label={insurance ? "Approve and submit" : "Approve and save to Revenue"} isDisabled={pending} onClick={()=>void decide(true)}/>
+      <Button size="lg" label="Stop here" isDisabled={pending} onClick={()=>void decide(false)}/>
+    </div>
+  </section>;
 }
 
 function InsurerOutcome({visit, insurer, waiting, reload}:{visit:Visit;insurer:Insurer | null;waiting:boolean;reload:()=>Promise<void>}) {
@@ -194,6 +221,7 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
   const hasRead = useRef(false);
   const insurer = visit.insurer ?? data.claims?.insurer ?? null;
   const state = data.claims?.runs.find(run => run.visit_id === visit.id)?.state;
+  const approval = data.approvals?.find(item => item.kind === "insurer");
   const cached = data.copilot?.read;
   const running = state === "running" || state === "submitting";
   const waiting = visit.status === "submitted" || visit.status === "reimbursement_pending";
@@ -230,7 +258,8 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
   }
 
   const needsPortal = uncertain || state === "sign_in" || state === "review";
-  return <ClaimSection title="Insurance" status={insuranceStatus(visit, state)}>
+  return <ClaimSection title="Insurance" status={approval ? "Waiting for your approval" : insuranceStatus(visit, state)}>
+    {approval && <ClaimApprovalControls key={approval.id} approval={approval} recipient={approval.provider ? insurers[approval.provider].name : "Insurer"} reload={reload}/>}
     {visit.reference && <p className="meta">Reference {visit.reference}</p>}
     {final !== null && <p>Insurer paid {money(visit.reimbursed!)}</p>}
     {waiting && !running && <InsurerOutcome visit={visit} insurer={insurer} waiting reload={reload}/>}
@@ -245,7 +274,7 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
               treatment:draft?.treatment ?? treatments.find(name => name === route.get("treatment")),
             }} required/>
             {error && <p className="error" role="alert">{error}</p>}
-            <Button variant="primary" size="lg" type="submit" isDisabled={Boolean(pending)} label={pending || "Submit to insurer"}/>
+            <Button variant="primary" size="lg" type="submit" isDisabled={Boolean(pending)} label={pending || "Prepare insurer claim"}/>
           </form>
         : data.claims?.agent ? <Button size="lg" href="/inbox/connections?step=insurer" label="Connect insurer"/>
           : <p className="meta">The receipt agent is temporarily unavailable.</p>)}
@@ -261,13 +290,14 @@ function Tax({visit, file, data, reload}:{visit:Visit;file:Attachment;data:Inbox
   const [eligibleInput, setEligibleInput] = useState<string>();
   const balance = unreimbursed(visit);
   const state = data.revenue?.state;
+  const approval = data.approvals?.find(item => item.kind === "revenue");
   const running = state === "running" || state === "saving";
   const portal = data.claims?.browser ? `/inbox/private-browser?provider=revenue&open=1&taxVisit=${visit.id}` : revenuePortal;
   const automated = Boolean(data.claims?.agent && data.claims?.browser);
   const eligibleValue = eligibleInput ?? ((visit.tax_eligible ?? balance ?? 0) / 100).toFixed(2);
   const willSend = automated && category === "general" && toCents(eligibleValue) === balance;
   const status = balance === null ? "Awaiting insurer outcome" : balance === 0 ? "No remaining expense" :
-    running ? "Sending receipt" : state === "saved" ? "Receipt added to Revenue" :
+    approval ? "Waiting for your approval" : state === "running" ? "Preparing receipt" : state === "saving" ? "Sending receipt" : state === "saved" ? "Receipt added to Revenue" :
     state === "unknown" ? "Check Revenue" : "Ready for review";
 
   async function submit(event:FormEvent<HTMLFormElement>) {
@@ -293,6 +323,7 @@ function Tax({visit, file, data, reload}:{visit:Visit;file:Attachment;data:Inbox
 
   return <ClaimSection title="Tax" status={status}>
     {balance !== null && balance > 0 && <p>Unreimbursed {money(balance)}</p>}
+    {approval && <ClaimApprovalControls key={approval.id} approval={approval} recipient="Revenue Receipts Tracker" reload={reload}/>}
     {(state === "saved" || state === "unknown") && <Button variant="primary" size="lg" href={portal}
       label={state === "saved" ? "Review and sign in myAccount" : "Check Receipts Tracker"}/>}
     {balance !== null && balance > 0 && !running && state !== "saved" && state !== "unknown" && <form className="form" onSubmit={submit}>
@@ -306,7 +337,7 @@ function Tax({visit, file, data, reload}:{visit:Visit;file:Attachment;data:Inbox
       {error && <p className="error" role="alert">{error}</p>}
       <p className="meta">Continue only if this expense qualifies and you haven’t already claimed it.</p>
       <Button variant="primary" size="lg" type="submit" isDisabled={pending}
-        label={pending ? "Saving…" : willSend ? "Send receipt to Revenue" : "Continue in Revenue"}/>
+        label={pending ? "Saving…" : willSend ? "Prepare Revenue receipt" : "Continue in Revenue"}/>
     </form>}
   </ClaimSection>;
 }

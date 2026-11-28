@@ -6,6 +6,7 @@ import { claimProviderReady, runClaimAgent, type ReceiptFile } from "./claim-age
 import { receiptForRevenue } from "./receipt-file";
 import { loadReceipt } from "./claims";
 import { activityStatement, type ActivityImage } from "./agent-activity";
+import { ClaimApprovalStopped, waitForClaimApproval, type ApproveClaim } from "./claim-approval";
 
 type Provider="revenue"|"demo-revenue";
 type State="running"|"saving"|"saved"|"sign_in"|"review"|"unknown"|"unavailable";
@@ -24,7 +25,7 @@ export function revenueOverview(visit?:string) {
   return visit ? db().prepare("SELECT state FROM revenue_runs WHERE visit_id=?").bind(visit).first<{state:State}>() : null;
 }
 
-async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptFile, beforeSave:()=>boolean,onOpen?:()=>()=>void) {
+async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptFile, approve:ApproveClaim,beforeSave:()=>boolean,onOpen?:()=>()=>void) {
   const sandbox=provider==="demo-revenue";
   const account=accountId();
   const [year,month,day]=totals.date.split("-");
@@ -35,7 +36,7 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
   let opened=false;
   let attached=false;
   let attempted=false;
-  let filed=false;
+  let submitIndex:number|undefined;
   let capture:ActivityImage|null=null;
   let login=false;
   let lastAction: string | undefined;
@@ -58,7 +59,7 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
         }
         if (sandbox) availableActions=actions.map(action=>action.field??action.op);
         return {actions,login,requiresReview:page.requiresReview,confirmed:sandbox?Boolean(page.reference):page.receiptSaved,
-          completedFields:[...filled],receiptAttached:attached,receiptSaved:page.receiptSaved,attempted:sandbox?filed:attempted};
+          completedFields:[...filled],receiptAttached:attached,receiptSaved:page.receiptSaved,attempted:!sandbox && attempted};
       };
       await runClaimAgent(command=>withTenant(account,async()=>{
         const {op,index,field}=command;
@@ -68,9 +69,9 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
         if (!page || page.login || page.requiresReview || !Number.isInteger(index)) return {error:"Review the current Revenue page."};
         const action=page.actions.find(action=>action.index===index && action.op===op && action.field===field);
         if (!action) return {error:"Choose a control from this inspection."};
-        if (sandbox && !filed && op==="submit" && page.receiptSaved && action.label==="Submit test tax credit") {
-          filed=true;
-          return claimBrowser(provider,{op,index});
+        if (sandbox && op==="submit" && page.receiptSaved && action.label==="Submit test tax credit") {
+          submitIndex=index;
+          return {awaitingApproval:true};
         }
         if (attempted) return {error:"The receipt has already been sent."};
         if (op==="click") return claimBrowser(provider,{op,index});
@@ -86,12 +87,22 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
         }
         const dateFilled=filled.has("date") || ["day","month","year"].every(part=>filled.has(part));
         if (op==="submit" && dateFilled && attached && ["amount","category","subcategory","refundChoice"].every(part=>filled.has(part)) &&
-          (totals.reimbursed===0 || filled.has("reimbursed")) && beforeSave()) {
+          (totals.reimbursed===0 || filled.has("reimbursed"))) {
+          if (!sandbox) {
+            submitIndex=index;
+            return {awaitingApproval:true};
+          }
           attempted=true;
           return claimBrowser(provider,{op,index});
         }
         return {error:"Complete the paid date, category, amount, reimbursement and receipt first."};
       }),"revenue",{receipt:file,sandbox});
+      if (submitIndex!==undefined) {
+        await approve({kind:"revenue",amount:totals.paid-totals.reimbursed,date:totals.date});
+        if (!beforeSave()) return;
+        attempted=true;
+        await claimBrowser(provider,{op:"submit",index:submitIndex});
+      }
       if (attempted) for (let check=0;check<7;check++) {
         await inspect();
         if (sandbox ? page?.reference : page?.receiptSaved) break;
@@ -104,21 +115,22 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
           (sandbox ? confirmation.reference===page.reference : confirmation.receiptSaved)) capture=frame;
       }
     },onOpen);
-  } catch {
+  } catch (error) {
+    if (sandbox && error instanceof ClaimApprovalStopped) throw error;
     if (attempted) page=await claimBrowser<Portal>(provider,{op:"inspect"}).catch(()=>page);
   }
-  const state:State=page?.receiptSaved ? "saved" : attempted ? "unknown" : login ? "sign_in" : opened ? "review" : "unavailable";
+  const state:State=attempted ? page?.receiptSaved ? "saved" : "unknown" : login ? "sign_in" : opened ? "review" : "unavailable";
   if (sandbox && !page?.reference) {
     console.warn("Sample Revenue confirmation missing",JSON.stringify({
-      state,filled:[...filled],attached,attempted,filed,lastAction,availableActions,
+      state,filled:[...filled],attached,attempted,lastAction,availableActions,
     }));
   }
   return {state,reference:page?.reference,capture};
 }
 
-export async function runRevenueDemo(totals:Totals,receipt:ReceiptFile,onOpen?:()=>()=>void) {
+export async function runRevenueDemo(totals:Totals,receipt:ReceiptFile,approve:ApproveClaim,onOpen?:()=>()=>void) {
   const file=await receiptForRevenue(receipt);
-  const result=await runRevenueBrowser("demo-revenue",totals,file,()=>true,onOpen);
+  const result=await runRevenueBrowser("demo-revenue",totals,file,approve,()=>true,onOpen);
   if (!result.reference || !/^TAX-SAMPLE-[A-F0-9]+$/.test(result.reference)) throw new Error("The test Revenue portal did not confirm the claim.");
   const {image,type}=result.capture??{};
   return {reference:result.reference,preview:image && type ? {type,image:image.toString("base64")} : undefined};
@@ -156,7 +168,8 @@ export async function startRevenue(body:unknown) {
     ]);
     const update=(state:State)=>db().prepare("UPDATE revenue_runs SET state=?,updated_at=? WHERE visit_id=? AND run_id=?").bind(state,now(),id,run);
     started=true;
-    void runRevenueBrowser("revenue",{date,paid:row.amount,reimbursed:row.reimbursed},file,()=>{
+    void runRevenueBrowser("revenue",{date,paid:row.amount,reimbursed:row.reimbursed},file,
+      details=>waitForClaimApproval(details,{owner:account,visit:id}),()=>{
       const unchanged=db().prepare("SELECT id FROM visits WHERE id=? AND owner='owner' AND updated_at=? AND tax_year=? AND tax_eligible=?")
         .bind(id,row.updated_at,year,eligible).first();
       return Boolean(unchanged) && update("saving").run().meta.changes===1;
