@@ -11,6 +11,7 @@
     "test": "npm run build && python3 tests/billing-smoke.py"
   },
   "dependencies": {
+    "lucide-react": "0.460.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "web-push": "4.0.0",

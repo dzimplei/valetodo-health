@@ -9,8 +9,13 @@ import { disconnectGoogle, googleCallback, googleStart, isSource, processGoogle 
 import { processNotices, removePushDevice, setPushDevice, testNotification } from "./notifications";
 import { emailSignInReady, requestEmailCode } from "./resend";
 import { privacyDemoPage, privacyDialog, privacyPage } from "./privacy";
-import { browserAvailable, browserCommand, browserFrame, expireProviderSessions, isBrowserProvider, privateBrowserPage } from "./provider-browser";
+import { browserAvailable, browserCommand, browserFrame, browserStream, expireProviderSessions, isBrowserProvider, isTestBrowser, privateBrowserPage } from "./provider-browser";
 import { receiveStripeWebhook, reconcileFeeCheckout } from "./billing";
+import { attachClaimReceipt, demoAvailable, runClaimDemo } from "./claims";
+import { runRevenueDemo } from "./revenue-claims";
+import { saveDemoActivity } from "./agent-activity";
+import { maximumBytes, uploadedScreenshot } from "./receipt-file";
+import { salusBrand } from "./salus-html";
 
 const origin = process.env.VALETODO_ORIGIN || "https://valetodo.dzimplei.com";
 const port = Number(process.env.PORT || 5292);
@@ -23,12 +28,15 @@ const assets = new Map([
   ["/privacy-dialog.js", "application/javascript; charset=utf-8"],
   ["/privacy-demo.js", "application/javascript; charset=utf-8"],
   ["/private-browser.js", "application/javascript; charset=utf-8"],
+  ["/portal-stream.js", "application/javascript; charset=utf-8"],
+  ["/claim-demo.js", "application/javascript; charset=utf-8"],
   ["/signout.js", "application/javascript; charset=utf-8"],
   ["/connections.js", "application/javascript; charset=utf-8"],
   ["/favicon.svg", "image/svg+xml"],
   ["/connector-icons/gmail.svg", "image/svg+xml"],
   ["/connector-icons/calendar.svg", "image/svg+xml"],
   ["/connector-icons/revenue.png", "image/png"],
+  ["/connector-icons/insurer.svg", "image/svg+xml"],
   ["/icon-192.png","image/png"],
   ["/icon-512.png","image/png"],
   ["/sw.js","application/javascript; charset=utf-8"],
@@ -68,18 +76,23 @@ function json(res: ServerResponse, status: number, body: object, headers: Record
 }
 
 function html(content: string, scripts = "") {
-  return `<!doctype html><html lang="en-IE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Valetodo Health</title><link rel="manifest" href="/inbox/manifest.webmanifest"><link rel="apple-touch-icon" href="/inbox/icon-192.png"><link rel="icon" href="/inbox/favicon.svg"><link rel="stylesheet" href="/inbox/app.css"></head><body>${content}${scripts}</body></html>`;
+  return `<!doctype html><html lang="en-IE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Salus Health</title><link rel="manifest" href="/inbox/manifest.webmanifest"><link rel="apple-touch-icon" href="/inbox/icon-192.png"><link rel="icon" href="/inbox/favicon.svg"><link rel="stylesheet" href="/inbox/app.css"></head><body>${content}${scripts}</body></html>`;
 }
 
-function authPage(signingOut = false) {
-  const title = signingOut ? "Sign out" : "Sign in";
-  const content = signingOut
-    ? '<form id="logout" method="post" action="/inbox/signout" class="form"><button class="primary">Sign out</button><a href="/inbox">Cancel</a></form>'
-    : `<p>We’ll email you a six-digit sign-in code.</p>
+function authPage(signingOut = false, setup = false) {
+  if (signingOut) return html('<main class="app auth"><section class="detail auth-card"><h1>Sign out</h1><form id="logout" method="post" action="/inbox/signout" class="form"><button class="primary">Sign out</button><a href="/inbox">Cancel</a></form></section></main>',
+    '<script type="module" src="/inbox/signout.js"></script>');
+  const content=`<h2 id="signin-heading">Sign in</h2><p>We’ll email you a six-digit sign-in code.</p>
 <form id="request-code" method="post" action="/inbox/signin/code" class="form"><label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label><button class="primary">Email me a code</button></form>
-<form id="verify-code" method="post" action="/inbox/signin/verify" class="form" hidden><label>Sign-in code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="primary">Verify code</button><button type="button" id="change-email" class="secondary">Use another email or request a new code</button></form>
-<p id="auth-status" role="status" class="meta"></p><nav class="auth-privacy-links" aria-label="Privacy and demo"><a id="privacy-review" href="/inbox/privacy">Privacy and consent</a><a href="/inbox/privacy-demo">Try the synthetic demo</a></nav>${privacyDialog()}`;
-  return html(`<main class="app auth"><header class="topbar"><a class="brand" href="/inbox"><span class="mark" aria-hidden="true">+</span> Valetodo Health</a></header><section class="detail auth-card"><h1>${title}</h1>${content}</section></main>`, `<script type="module" src="/inbox/${signingOut ? "signout" : "auth"}.js"></script>`);
+<form id="verify-code" method="post" action="/inbox/signin/verify" class="form" hidden><label>Sign-in code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="primary">Verify code</button><button type="button" id="change-email" class="flow-text-button">Use another email or request a new code</button></form>
+<p id="auth-status" role="status" class="meta"></p><a id="privacy-review" href="/inbox/privacy">Privacy and consent</a>`;
+  return html(`<main class="app salus-shell salus-narrow flow-auth"${setup?' data-auth-next="connections"':""}><header class="topbar">${salusBrand}</header>
+<div class="salus-intro"><h1>Medical admin,<br>handled.</h1></div>
+<section class="detail flow-card auth-card" aria-labelledby="signin-heading">${content}</section></main>${privacyDialog()}`, '<script type="module" src="/inbox/auth.js"></script>');
+}
+
+function sampleViewer(id:string,label:string) {
+  return `<section id="${id}-browser" class="flow-portal salus-demo-browser" hidden aria-label="${label} browser"><header>Private Chromium <span>${label}</span></header><div class="flow-portal-preview"><img id="${id}-frame" hidden alt="Current view of ${label}"><svg id="${id}-cursor" class="flow-pointer" hidden aria-hidden="true" viewBox="0 0 33 41"><path d="m3 2 27 22-13 2 6 11-5 2-7-13-7 8z" fill="#115e59" stroke="white" stroke-width="2"/></svg></div></section>`;
 }
 
 async function bufferBody(req: IncomingMessage, byteLimit: number) {
@@ -99,6 +112,12 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || "/", origin);
     if (url.origin !== origin || !["GET", "HEAD", "POST"].includes(req.method || "")) return send(res, 404, "Not found.");
+    if (req.method === "GET" || req.method === "HEAD") {
+      if (url.pathname === "/") return send(res, 302, "", "text/plain", {Location: prefix});
+      if (url.pathname === "/onboarding" || url.pathname === "/onboarding/") {
+        return send(res, 302, "", "text/plain", {Location: prefix + "/setup"});
+      }
+    }
     if (url.pathname !== prefix && !url.pathname.startsWith(prefix + "/")) return send(res, 404, "Not found.");
     const path = url.pathname.slice(prefix.length) || "/";
     if (path === "/healthz" && req.method === "GET") return send(res, 200, "ok");
@@ -117,7 +136,7 @@ const server = createServer(async (req, res) => {
     for (const [key, value] of Object.entries(req.headers)) if (value) headers.set(key, Array.isArray(value) ? value.join(", ") : value);
     if (req.method === "POST" && ((headers.has("Origin") && headers.get("Origin") !== origin) || headers.get("Sec-Fetch-Site") === "cross-site")) return json(res, 403, { error: "Request origin does not match." });
     const isApi = path === "/api";
-    const body = req.method === "POST" ? await bufferBody(req, isApi ? 10 * 1024 * 1024 + 65_536 : 4096) : undefined;
+    const body = req.method === "POST" ? await bufferBody(req, isApi || path==="/claim-demo" ? maximumBytes + 65_536 : 4096) : undefined;
     const request = new Request(url, { method: req.method, headers, body });
 
     if (isApi && (req.method === "GET" || req.method === "POST")) {
@@ -145,10 +164,52 @@ const server = createServer(async (req, res) => {
       return json(res,200,{onboarding:!withTenant(verified.account.id,setupComplete)},{"Set-Cookie":sessionCookie(verified.account)});
     }
     const account=signedIn(request);
-    if (path==="/private-browser" || path==="/private-browser/frame" || path==="/private-browser/action") {
+    if (path==="/claim-demo" && ["GET","POST"].includes(req.method || "")) {
+      if (!account) {
+        if (req.method==="POST") return json(res,401,{error:"Sign in to run the sample claim."});
+        res.writeHead(303,{...security,Location:"/inbox?next=claim-demo"});
+        return res.end();
+      }
+      return withTenant(account.id,async()=>{
+        if (!demoAvailable()) return send(res,404,"The browser demo is unavailable for this account.");
+        if (req.method==="GET") return send(res,200,html(`
+<main class="app salus-shell salus-demo"><header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header>
+<div class="flow-columns claim-columns"><section class="detail flow-card"><h1>Try a test claim</h1><p class="meta">Watch Copilot submit a receipt to the sample insurer and carry the unreimbursed expense into the Revenue sandbox.</p>
+<form id="sample-claim" class="form"><label>Receipt screenshot <input name="file" type="file" accept="image/png,image/jpeg,image/webp"></label><p class="meta">Leave blank to use the sample receipt. An uploaded image is shared with GitHub Copilot to read the receipt.</p><button class="primary">Run test claim</button></form>
+<p id="sample-status" role="status" class="meta"></p><div id="sample-outcome" hidden><dl class="facts">
+<div><dt>Sample claim reference</dt><dd id="sample-reference"></dd></div>
+<div><dt>Receipt amount</dt><dd id="sample-paid"></dd></div>
+<div><dt>Sample insurer settlement</dt><dd id="sample-settlement"></dd></div>
+<div><dt>Expense for Revenue review</dt><dd id="sample-unreimbursed"></dd></div>
+<div id="sample-revenue-outcome" hidden><dt>Revenue test reference</dt><dd id="sample-revenue-reference"></dd></div>
+</dl></div></section><aside class="detail flow-card flow-agent-panel"><h2>Claim agent</h2><p class="meta">GitHub Copilot via Jimply · Sample insurer</p><h3>Skills</h3><ul><li>Complete the claim form</li><li>Attach the receipt</li><li>Submit and read the reference</li></ul></aside></div>
+${sampleViewer("sample","Test insurer")}${sampleViewer("sample-revenue","Revenue sandbox")}</main>`,'<script type="module" src="/inbox/claim-demo.js"></script>'),"text/html; charset=utf-8",{"Content-Security-Policy":security["Content-Security-Policy"]+"; img-src 'self' blob:"});
+        if (headers.get("Origin")!==origin) return json(res,403,{error:"Run the sample from Valetodo."});
+        let upload;
+        if (headers.get("Content-Type")?.startsWith("multipart/form-data")) {
+          try { upload=await uploadedScreenshot((await request.formData()).get("file")); }
+          catch { return json(res,415,{error:"Choose a PNG, JPEG or WebP screenshot under 10 MB."}); }
+        }
+        try {
+          const {values,receipt,...result}=await runClaimDemo(upload);
+          const tax=await runRevenueDemo({date:values.date,paid:result.paid,reimbursed:result.settlement},receipt).catch(()=>null);
+          try {
+            const frame=(preview?:{type:string;image:string})=>preview && {type:preview.type,image:Buffer.from(preview.image,"base64")};
+            saveDemoActivity({kind:"demo_insurer_submitted",provider:"demo",amount:result.paid,reference:result.reference,frame:frame(result.preview)});
+            if (tax) saveDemoActivity({kind:"demo_revenue_filed",provider:"demo-revenue",amount:result.unreimbursed,reference:tax.reference,frame:frame(tax.preview)});
+          } catch {console.warn("Could not save demo claim activity");}
+          return json(res,200,{...result,tax});
+        } catch {
+          return json(res,422,{error:upload ? "The screenshot test could not complete. Check that the provider, paid date and total are readable." : "The test insurer did not confirm the claim. Try again in a moment."});
+        }
+      });
+    }
+    if (path==="/private-browser" || path==="/private-browser/frame" || path==="/private-browser/action" || path==="/private-browser/stream") {
       if (!account) {
         if (path!=="/private-browser") return json(res,401,{error:"Sign in to open your private browser."});
-        res.writeHead(303,{...security,Location:"/inbox?next=portals"});
+        const provider=url.searchParams.get("provider");
+        const next=isBrowserProvider(provider)?"next=provider&provider="+provider:"next=portals";
+        res.writeHead(303,{...security,Location:"/inbox?"+next});
         return res.end();
       }
       if (!browserAvailable(account.id)) return json(res,404,{error:"Private browser is unavailable on this account."});
@@ -159,21 +220,50 @@ const server = createServer(async (req, res) => {
           }
           const data=await request.json();
           if (!isBrowserProvider(data?.provider)) return json(res,400,{error:"Choose a provider."});
+          if (data.action==="attach") {
+            const attached=await attachClaimReceipt(data.provider,data.visit,data.receipt).catch(()=>false);
+            return attached ? json(res,200,{attached:true}) : json(res,409,{error:"Open the insurer’s claim page with its receipt upload field, then try again."});
+          }
           const result=await browserCommand(data.provider,data).catch(()=>({status:503,state:undefined}));
           return json(res,result.status,result.state??(result.status===200 ? {} : {error:result.status===409
             ? "A private browser is already open, or this session closed." : "Valetodo could not complete the browser action."}));
         }
         const provider=url.searchParams.get("provider");
-        if (!isBrowserProvider(provider) || req.method!=="GET") return send(res,404,"Not found.");
+        if (req.method!=="GET" || (!isBrowserProvider(provider) && !(isTestBrowser(provider) && path!=="/private-browser"))) return send(res,404,"Not found.");
         if (path==="/private-browser") {
+          if (!isBrowserProvider(provider)) return send(res,404,"Not found.");
           const policy=security["Content-Security-Policy"]+"; img-src 'self' blob:";
-          return send(res,200,html(privateBrowserPage(provider),'<script type="module" src="/inbox/private-browser.js"></script>'),
+          const visit=url.searchParams.get("visit") ?? "";
+          const receipt=url.searchParams.get("receipt") ?? "";
+          const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+          const attachment=provider!=="revenue" && uuid.test(visit) && uuid.test(receipt) ? {visit,receipt} : undefined;
+          const taxVisit=url.searchParams.get("taxVisit") ?? "";
+          return send(res,200,html(privateBrowserPage(provider,attachment,provider==="revenue" && uuid.test(taxVisit) ? taxVisit : undefined,url.searchParams.get("manage")==="1"),'<script type="module" src="/inbox/private-browser.js"></script>'),
             "text/html; charset=utf-8",{"Content-Security-Policy":policy});
         }
+        if (path==="/private-browser/stream") {
+          if (headers.get("Sec-Fetch-Site")==="cross-site") return send(res,403,"Open the stream from Valetodo.");
+          const abort=new AbortController();
+          const check=setInterval(()=>{if (!signedIn(request)) res.destroy();},10_000);
+          check.unref();
+          res.once("close",()=>{clearInterval(check);abort.abort();});
+          const stream=await browserStream(provider,abort.signal).catch(()=>undefined);
+          if (res.destroyed) { stream?.destroy(); return; }
+          if (stream?.statusCode!==200 || stream.headers["content-type"]!=="text/event-stream") {
+            stream?.resume();
+            return send(res,stream?.statusCode && stream.statusCode!==200?stream.statusCode:503,"Private browser stream is unavailable.");
+          }
+          res.writeHead(200,{...security,"Content-Type":"text/event-stream","Cache-Control":"private, no-store, no-transform",
+            "X-Accel-Buffering":"no","Cross-Origin-Resource-Policy":"same-origin"});
+          res.flushHeaders();
+          stream.once("error",()=>res.destroy());
+          stream.pipe(res);
+          return;
+        }
         if (path!=="/private-browser/frame") return send(res,404,"Not found.");
-        const frame=await browserFrame(provider).catch(()=>({status:503,image:undefined,host:undefined}));
-        if (frame.status!==200 || !frame.image) return send(res,frame.status,"Private browser is unavailable.");
-        return send(res,200,frame.image,"image/jpeg",{"X-Valetodo-Portal":frame.host??""});
+        const frame=await browserFrame(provider).catch(()=>({status:503,image:undefined,host:undefined,type:undefined,cursor:undefined}));
+        if (frame.status!==200 || !frame.image || !frame.type) return send(res,frame.status===200?503:frame.status,"Private browser is unavailable.");
+        return send(res,200,frame.image,frame.type,{"X-Valetodo-Portal":frame.host??"","X-Valetodo-Cursor":frame.cursor??"","Cross-Origin-Resource-Policy":"same-origin"});
       });
     }
     if (path === "/connections/data" && req.method === "GET") {
@@ -229,8 +319,19 @@ const server = createServer(async (req, res) => {
           res.writeHead(303, { ...security, Location: "/inbox?next=connections" });
           return res.end();
         }
-        return withTenant(account.id,()=>send(res,200,html(connectionsPage(Boolean(account.admin),!setupComplete()),
+        return withTenant(account.id,()=>send(res,200,html(connectionsPage(Boolean(account.admin),!setupComplete(), url.searchParams.get("manage")==="1"),
           '<script type="module" src="/inbox/connections.js"></script>'),"text/html; charset=utf-8"));
+      }
+      if (["/receipt","/claim","/tax-claim"].includes(path)) {
+        const visit=url.searchParams.get("visit") ?? "";
+        if ((path!=="/receipt" || visit) && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(visit)) return send(res,404,"Visit unavailable.");
+        const next=new URLSearchParams({next:path.slice(1),visit});
+        if (!account || !withTenant(account.id,setupComplete)) {
+          res.writeHead(303,{...security,Location:(account?"/inbox/connections":"/inbox")+"?"+next});
+          return res.end();
+        }
+        return send(res,200,html('<div id="root"></div>','<script type="module" src="/inbox/app.js"></script>'),"text/html; charset=utf-8",
+          {"Content-Security-Policy":security["Content-Security-Policy"]+"; img-src 'self' blob:"});
       }
       if (path === "/portals") {
         if (!account) {
@@ -248,8 +349,7 @@ const server = createServer(async (req, res) => {
         return send(res, 200, html('<div id="root"></div>', '<script type="module" src="/inbox/app.js"></script>'), "text/html; charset=utf-8");
       }
       if (path === "/setup") {
-        res.writeHead(303,{...security,Location:"/inbox#"});
-        return res.end();
+        return send(res,200,authPage(false,true),"text/html; charset=utf-8");
       }
       if (path === "/signout" && loggedIn) return send(res, 200, authPage(true), "text/html; charset=utf-8");
     }

@@ -7,5 +7,6 @@ export const insurers = {
 
 export const insurerIds = ["vhi", "laya", "irish-life-health", "other"] as const;
 export type Insurer = typeof insurerIds[number];
+export const treatments=["GP consultation","Consultant consultation","Physiotherapy","Dental","Optical","Diagnostic test","Prescription","Other"] as const;
 export const revenuePortal = "https://www.ros.ie/myaccount-web/sign_in.html?execution=e1s1&lang=en";
 export const revenueIcon = "/inbox/connector-icons/revenue.png";

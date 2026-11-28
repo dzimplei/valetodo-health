@@ -1,3 +1,5 @@
+import { watchPortal } from "./portal-stream.js";
+
 const browser = document.querySelector("#private-browser");
 const provider = browser.dataset.provider;
 const view = document.querySelector("#private-view");
@@ -10,11 +12,12 @@ const openButton = document.querySelector("#private-open");
 const saveButton = document.querySelector("#private-save");
 const closeButton = document.querySelector("#private-close");
 const forgetButton = document.querySelector("#private-forget");
+const attachButton = document.querySelector("#private-attach");
 const forgetDialog = document.querySelector("#private-forget-confirm");
+const existingBrowser = document.querySelector("#private-existing");
 let active = false;
-let refresh;
+let stopViewer;
 let imageURL;
-let fetching = false;
 let queue = Promise.resolve();
 
 function setActive(state) {
@@ -23,8 +26,10 @@ function setActive(state) {
   view.hidden = !state;
   saveButton.hidden = !state;
   closeButton.hidden = !state;
+  if (attachButton) attachButton.hidden=!state;
   if (!state) {
-    clearInterval(refresh);
+    stopViewer?.();
+    stopViewer=undefined;
     if (imageURL) URL.revokeObjectURL(imageURL);
     imageURL = undefined;
     image.removeAttribute("src");
@@ -39,29 +44,33 @@ async function command(action, details={}) {
     body:JSON.stringify({provider,action,...details}),
   });
   const result = await response.json().catch(()=>({}));
-  if (!response.ok) throw new Error(result.error || "Private browser action failed.");
+  if (!response.ok) {
+    if (result.openBrowserHref && result.openBrowserName) {
+      existingBrowser.href=result.openBrowserHref;
+      existingBrowser.textContent="Return to "+result.openBrowserName;
+      existingBrowser.hidden=false;
+    }
+    throw new Error(result.error || "Private browser action failed.");
+  }
   return result;
 }
-async function showFrame() {
-  if (!active || fetching || document.hidden) return;
-  fetching = true;
-  try {
-    const response = await fetch("/inbox/private-browser/frame?provider="+provider);
-    if (response.status===409 || response.status===401) {
+function showBrowser() {
+  stopViewer?.();
+  stopViewer=watchPortal(provider,{
+    onFrame(bytes,meta) {
+      const old=imageURL;
+      imageURL=URL.createObjectURL(bytes);
+      image.src=imageURL;
+      host.textContent=meta.host;
+      frame.dataset.delivery=meta.mode;
+      if (old) URL.revokeObjectURL(old);
+    },
+    onClosed(){
       setActive(false);
       status.textContent = "Private browser closed. Open it again to continue.";
-      return;
-    }
-    if (!response.ok) throw new Error("The provider screen is unavailable.");
-    const bytes = await response.blob();
-    if (!active) return;
-    host.textContent = response.headers.get("X-Valetodo-Portal") || "";
-    const old = imageURL;
-    imageURL = URL.createObjectURL(bytes);
-    image.src = imageURL;
-    if (old) URL.revokeObjectURL(old);
-  } catch (error) { status.textContent = error.message; }
-  finally { fetching = false; }
+    },
+    onUnavailable(){if (!imageURL) status.textContent="Reconnecting to the private browser…";},
+  });
 }
 function bind(button, action) {
   button.addEventListener("click", async()=>{
@@ -72,12 +81,12 @@ function bind(button, action) {
   });
 }
 bind(openButton,async()=>{
+  existingBrowser.hidden=true;
   status.textContent = "Opening private browser…";
   await command("open");
   setActive(true);
   status.textContent = "Click the provider’s form to sign in.";
-  refresh = setInterval(showFrame,1000);
-  await showFrame();
+  showBrowser();
 });
 bind(saveButton,async()=>{
   const result = await command("save");
@@ -86,12 +95,27 @@ bind(saveButton,async()=>{
   openButton.textContent = result.saved ? "Open saved session" : "Open private browser";
   status.textContent = result.saved
     ? "Portal cookies saved. The provider may still ask you to sign in again."
-    : "The provider did not leave persistent cookies. Sign in again next time.";
+    : "The provider did not leave a reusable session. Sign in again next time.";
+  if (result.saved && browser.dataset.return) location.assign(browser.dataset.return);
 });
 bind(closeButton,async()=>{
   await command("close");
   setActive(false);
   status.textContent = "Private browser closed.";
+});
+document.querySelector("#private-return").addEventListener("click",async event=>{
+  if (!active || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const link=event.currentTarget.href;
+  event.preventDefault();
+  try {
+    await command("close");
+    location.assign(link);
+  } catch (error) { status.textContent=error.message; }
+});
+if (attachButton) bind(attachButton,async()=>{
+  status.textContent = "Attaching the saved receipt…";
+  await command("attach",{visit:browser.dataset.visit,receipt:browser.dataset.receipt});
+  status.textContent = "Receipt attached in the insurer’s browser.";
 });
 bind(forgetButton,async()=>{
   forgetDialog.returnValue = "cancel";
@@ -139,3 +163,4 @@ keyboard.addEventListener("keydown",event=>{
 frame.addEventListener("keydown",event=>{
   if (event.target===frame && event.key==="Enter") keyboard.focus({preventScroll:true});
 });
+if (new URLSearchParams(location.search).get("open")==="1") openButton.click();

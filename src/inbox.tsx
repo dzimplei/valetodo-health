@@ -2,12 +2,18 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { insurers, insurerIds, revenueIcon, revenuePortal, type Insurer } from "./insurers";
+import { SalusBrand, SalusSettings, SalusTabs } from "./salus-ui";
+import { AgentActivity } from "./activity-feed";
+import type { AgentActivityItem } from "./agent-activity";
 
-type Visit = { id: string; provider: string; occurred_at: string; amount: number | null; status: string; reference: string | null; insurer: Insurer | null; reimbursed: number | null; pending_amount: number | null; tax_year: number | null; tax_eligible: number | null; reason: string | null; seen_at: string | null };
-type Attachment = { id: string; visit_id: string; name: string };
+export type Visit = { id: string; provider: string; occurred_at: string; amount: number | null; status: string; reference: string | null; insurer: Insurer | null; reimbursed: number | null; pending_amount: number | null; tax_year: number | null; tax_eligible: number | null; reason: string | null; seen_at: string | null };
+export type Attachment = { id: string; visit_id: string; name: string; mime?:string };
 type Signal = { visit_id: string; source: string };
 type Billing = {ready:boolean;live:boolean;minimum:number;insurer:number;tax:{year:number;amount:number}[];taxTotal:number;paid:number;due:number;pending:number|null};
-type InboxData = { visits: Visit[]; files: Attachment[]; signals: Signal[]; billing?:Billing };
+type Claims = {browser:boolean;agent:boolean;insurer:Insurer|null;runs:{visit_id:string;state:string}[]};
+export type InboxData = { visits: Visit[]; files: Attachment[]; signals: Signal[]; billing?:Billing;claims?:Claims;
+  activity?:AgentActivityItem[];
+  revenue?:{state:"running"|"saving"|"saved"|"sign_in"|"review"|"unknown"|"unavailable"}|null };
 const statuses: Record<string, string> = {
   check_visit: "Confirm visit",
   needs_receipt: "Receipt needed",
@@ -22,12 +28,25 @@ const statuses: Record<string, string> = {
 const sources: Record<string, string> = { manual: "Added manually", gmail: "Email", calendar: "Calendar", "apple-wallet": "Apple Wallet", "open-banking": "Bank feed", "google-wallet": "Google Wallet" };
 const attention = new Set(["check_visit", "needs_receipt"]);
 const euro = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
-const date = new Intl.DateTimeFormat("en-IE", { dateStyle: "medium", timeZone: "Europe/Dublin" });
+export const date = new Intl.DateTimeFormat("en-IE", { dateStyle: "medium", timeZone: "Europe/Dublin" });
 const localDate = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Europe/Dublin" });
-const money = (cents: number) => euro.format(cents / 100);
-const toCents = (value: FormDataEntryValue | null) => String(value ?? "").trim() === "" ? undefined : Math.round(Number(value) * 100);
+export const money = (cents: number) => euro.format(cents / 100);
+export const toCents = (value: FormDataEntryValue | null) => String(value ?? "").trim() === "" ? undefined : Math.round(Number(value) * 100);
+export function unreimbursed(item:Visit) {
+  return ["settled","no_reimbursement"].includes(item.status) && item.reimbursed !== null && item.amount !== null
+    ? Math.max(0,item.amount-item.reimbursed) : null;
+}
+export const claimMessages:Record<string,string> = {
+  running:"Preparing the claim in your private browser.",
+  submitting:"Waiting for your insurer’s confirmation.",
+  submitted:"The insurer confirmed the claim.",
+  sign_in:"Sign in inside the private insurer browser, then try again.",
+  review:"Review the claim in your private browser before continuing.",
+  unavailable:"The private browser could not open. Close any other provider browser and try again.",
+  unknown:"Check your insurer for a reference before submitting again.",
+};
 
-async function request<T = unknown>(path = "", body?: object): Promise<T> {
+export async function request<T = unknown>(path = "", body?: object): Promise<T> {
   const options: RequestInit = { cache: "no-store" };
   if (body) {
     options.method = "POST";
@@ -45,10 +64,13 @@ async function request<T = unknown>(path = "", body?: object): Promise<T> {
 }
 
 export default function Inbox({ signOut }: {signOut: string}) {
+  const params=new URLSearchParams(location.search);
+  const tab=params.get("tab") ?? "home";
+  const managed=params.get("manage")==="1" || params.has("payment") || location.hash==="#fees";
   const [data, setData] = useState<InboxData>({ visits: [], files: [], signals: [] });
   const [selected, setSelected] = useState("");
-  const [filter, setFilter] = useState("all");
-  const [adding, setAdding] = useState(false);
+  const [filter, setFilter] = useState(tab==="claims" ? "claims" : "all");
+  const [adding, setAdding] = useState(tab==="add");
   const [updating, setUpdating] = useState("");
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
@@ -91,8 +113,18 @@ export default function Inbox({ signOut }: {signOut: string}) {
   const taxLines = data.visits.filter(item => item.tax_year !== null && item.tax_eligible !== null);
   const taxYears = Array.from(new Set(taxLines.map(item => item.tax_year!))).sort((a,b) => b-a);
   const unread = data.visits.filter(item => !item.seen_at && item.status !== "dismissed").length;
-  const remaining = visit && ["settled", "no_reimbursement"].includes(visit.status) && visit.reimbursed !== null && visit.amount !== null ? visit.amount - visit.reimbursed : null;
+  const remaining = visit ? unreimbursed(visit) : null;
+  const taxCandidates = data.visits.filter(item => item.tax_eligible===null && (unreimbursed(item) ?? 0)>0);
   const billing=data.billing;
+  const claimState=data.claims?.runs.find(run=>run.visit_id===visit?.id)?.state;
+  const claimRunning=data.claims?.runs.some(run=>run.state==="running" || run.state==="submitting") ?? false;
+  const claimedReceipt=files[0];
+
+  useEffect(()=>{
+    if (!claimRunning) return;
+    const timer=window.setInterval(()=>void refresh(),2500);
+    return ()=>window.clearInterval(timer);
+  },[claimRunning,refresh]);
 
   async function mutate(action: () => Promise<unknown>, result: string) {
     setError(""); setNotice(""); setPending(true);
@@ -126,18 +158,9 @@ export default function Inbox({ signOut }: {signOut: string}) {
         amount: toCents(form.get("amount")),
         confirmed: true,
       });
+      if (tab==="add") location.assign(`/inbox/receipt?visit=${result.id}`);
       setFilter("all"); setSelected(result.id); setAdding(false);
     }, "Visit added.");
-  }
-
-  function upload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const element = event.currentTarget;
-    void mutate(async () => {
-      await request("?action=attach", form);
-      element.reset();
-    }, "Receipt saved.");
   }
 
   function update(status: string, values = {}) {
@@ -151,13 +174,6 @@ export default function Inbox({ signOut }: {signOut: string}) {
   function submitUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    if (updating === "tax" && visit) {
-      void mutate(async () => {
-        await request("?action=tax", { id: visit.id, year: Number(form.get("year")), eligible: toCents(form.get("eligible")) });
-        setUpdating("");
-      }, "Tax draft updated.");
-      return;
-    }
     update(updating, {
       amount: toCents(form.get("amount")),
       reimbursed: toCents(form.get("reimbursed")),
@@ -188,22 +204,27 @@ export default function Inbox({ signOut }: {signOut: string}) {
   }
 
   return (
-    <main className="app">
+    <main className="app salus-shell salus-dashboard">
       <header className="topbar">
-        <a className="brand" href="/inbox"><span className="mark" aria-hidden="true">+</span> Valetodo Health</a>
-        <nav className="top-links"><a href="/inbox/connections">Connections</a><a href="/inbox/portals">Provider portals</a><a href="#fees">Fees</a><a className="signout" href={signOut}>Sign out</a></nav>
+        <SalusBrand/>
+        {managed ? <nav className="top-links"><a href="/inbox/portals">Provider portals</a><a className="signout" href={signOut}>Sign out</a></nav> : <SalusSettings/>}
       </header>
+      {tab==="home" && !managed && <section className="salus-summary" aria-label="Health expenses summary">
+        <span>Total reimbursed</span><strong>{money(data.visits.reduce((sum,item)=>sum+(item.reimbursed ?? 0),0))}</strong>
+        <div><span>Visits <b>{data.visits.length}</b></span><span>Revenue draft <b>{money(taxLines.reduce((sum,item)=>sum+item.tax_eligible!,0))}</b></span></div>
+      </section>}
       <section className="intro">
-        <div><h1>Health inbox</h1><p>Receipts, insurance claims and expenses for tax review.</p></div>
-        <button className="primary" onClick={() => { setAdding(true); setUpdating(""); }}>Add a visit</button>
+        <div><h1>{tab==="claims"?"Claims":tab==="expenses"?"Expenses":tab==="add"?"Add a receipt":"Health inbox"}</h1></div>
+        {data.claims?.browser && tab!=="add" && <a className="secondary flow-button" href="/inbox/claim-demo">Try test claim</a>}
+        {managed && <button className="primary" onClick={() => { setAdding(true); setUpdating(""); }}>Add a visit</button>}
       </section>
       <div className="feedback" aria-live="polite">{error && <p className="error">{error}</p>}{notice && !error && <p className="notice">{notice}</p>}</div>
       <div className="workspace">
         <section className="queue" aria-labelledby="visits-heading">
           <div className="queue-title"><h2 id="visits-heading">Visits</h2>{unread > 0 && <span className="new">{unread} new</span>}</div>
-          <div className="filters" aria-label="Filter visits">
+          {managed && <div className="filters" aria-label="Filter visits">
             {[["all", "All"], ["attention", "Needs action"], ["claims", "Claims"]].map(([key, label]) => <button key={key} aria-pressed={filter === key} onClick={() => { setFilter(key); setUpdating(""); }}>{label}</button>)}
-          </div>
+          </div>}
           {loading ? <p className="empty">Loading visits…</p> : visible.length ? (
             <ul className="visit-list">{visible.map(item => <li key={item.id}>
               <button onClick={() => show(item.id)} aria-current={item.id === visit?.id && !adding ? "true" : undefined}>
@@ -234,17 +255,18 @@ export default function Inbox({ signOut }: {signOut: string}) {
               {visit.reference && <div><dt>Claim reference</dt><dd>{visit.reference}</dd></div>}
               {signals.length > 0 && <div><dt>Detected by</dt><dd>{signals.map(signal => sources[signal.source] || signal.source).join(", ")}</dd></div>}
             </dl>
-            {visit.reason && <p className="meta">{visit.reason}</p>}
-            {visit.status === "check_visit" && <div className="actions"><button className="primary" disabled={pending} onClick={() => update("needs_receipt")}>Confirm visit</button><button className="secondary" disabled={pending} onClick={() => update("dismissed")}>Dismiss</button></div>}
+            {visit.reason && <p className="meta">{visit.reason.replace(/^Jim attempted submission\./,"Submission was attempted.")}</p>}
+            {managed && visit.status === "check_visit" && <div className="actions"><button className="primary" disabled={pending} onClick={() => update("needs_receipt")}>Confirm visit</button><button className="secondary" disabled={pending} onClick={() => update("dismissed")}>Dismiss</button></div>}
             {visit.status !== "dismissed" && <section className="receipts" aria-labelledby="receipts-heading">
               <h3 id="receipts-heading">Receipts</h3>
               {files.length > 0 && <ul className="attachments">{files.map(file => <li key={file.id}><a href={`/inbox/api?attachment=${file.id}`}>{file.name}</a></li>)}</ul>}
-              <form key={visit.id} onSubmit={upload} className="upload">
-                <input type="hidden" name="visit" value={visit.id} />
-                <label className="file-label">Photo or PDF, up to 10 MB<input type="file" name="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.heic,.heif" required /></label>
-                <button className="secondary" disabled={pending}>Upload receipt</button>
-              </form>
+              {["check_visit","needs_receipt","receipt_received"].includes(visit.status) && <a className="flow-button secondary" href={`/inbox/receipt?visit=${visit.id}`}>Add a receipt</a>}
             </section>}
+            {(["receipt_received","submitted","reimbursement_pending","submission_unknown"].includes(visit.status) || !!visit.reference) && claimedReceipt && <div className="actions">
+              <a className="flow-button primary" href={`/inbox/claim?visit=${visit.id}`}>{visit.status==="receipt_received"?"Review insurance claim":"View insurance claim"}</a>
+            </div>}
+            {claimState && (visit.status==="receipt_received" || visit.status==="submission_unknown" || claimState==="submitted") &&
+              <p className="meta" role="status">{claimMessages[claimState]}</p>}
             {updating ? <form onSubmit={submitUpdate} className="form settlement">
               {updating === "submitted" && <>
                 <label>Insurer<select name="insurer" defaultValue={visit.insurer ?? ""} required autoFocus>
@@ -257,10 +279,6 @@ export default function Inbox({ signOut }: {signOut: string}) {
                 <option value="">Choose your insurer if known</option>
                 {insurerIds.map(id => <option value={id} key={id}>{insurers[id].name}</option>)}
               </select></label>}
-              {updating === "tax" && <>
-                <label>Tax year<input name="year" type="number" min="2000" max={new Date().getFullYear()} required defaultValue={visit.tax_year ?? new Date(visit.occurred_at).getFullYear()} /></label>
-                <label>Qualifying unreimbursed expense (€)<input name="eligible" type="number" min="0" max={(remaining ?? 0) / 100} step="0.01" required defaultValue={visit.tax_eligible === null ? "" : visit.tax_eligible / 100} /></label>
-              </>}
               {["no_reimbursement","settled","reimbursement_pending"].includes(updating) &&
                 <label>Amount paid (€)<input name="amount" type="number" min="0" max="100000" step="0.01" required defaultValue={visit.amount === null ? "" : visit.amount / 100} /></label>}
               {["settled","reimbursement_pending"].includes(updating) &&
@@ -268,22 +286,31 @@ export default function Inbox({ signOut }: {signOut: string}) {
               {updating === "reimbursement_pending" && <label>Further payment expected (€)<input name="pendingAmount" type="number" min="0" max="100000" step="0.01" defaultValue={visit.pending_amount === null ? "" : visit.pending_amount / 100} /></label>}
               {["no_reimbursement","submission_unknown","receipt_received"].includes(updating) &&
                 <label>{updating === "no_reimbursement" ? "Reason no payment is due" : "What did you verify in the insurer portal?"}<input name="reason" required maxLength={240} /></label>}
-              <div className="actions"><button className="primary" disabled={pending}>{updating === "tax" ? "Save to tax draft" : "Save outcome"}</button><button type="button" className="secondary" onClick={() => setUpdating("")}>Cancel</button></div>
+              <div className="actions"><button className="primary" disabled={pending}>Save outcome</button><button type="button" className="secondary" onClick={() => setUpdating("")}>Cancel</button></div>
             </form> : <div className="actions">
-              {remaining !== null && <button className="secondary" onClick={() => setUpdating("tax")}>{visit.tax_year === null ? "Add to tax draft" : "Edit tax draft line"}</button>}
-              {["receipt_received","submission_unknown"].includes(visit.status) && <button className="secondary" onClick={() => setUpdating("submitted")}>Record claim reference</button>}
-              {visit.status === "receipt_received" && <button className="secondary" onClick={() => setUpdating("submission_unknown")}>Flag uncertain submission</button>}
-              {visit.status === "submission_unknown" && <button className="secondary" onClick={() => setUpdating("receipt_received")}>Confirm claim was never sent</button>}
-              {["submitted","reimbursement_pending"].includes(visit.status) && <button className="secondary" onClick={() => setUpdating("reimbursement_pending")}>Record pending reimbursement</button>}
-              {["submitted","reimbursement_pending"].includes(visit.status) && <button className="secondary" onClick={() => setUpdating("settled")}>Record settlement</button>}
-              {["receipt_received","submitted","reimbursement_pending"].includes(visit.status) && (visit.reimbursed ?? 0) === 0 && <button className="secondary" onClick={() => setUpdating("no_reimbursement")}>Record no reimbursement</button>}
+              {remaining !== null && remaining>0 && <a className="flow-button primary" href={`/inbox/tax-claim?visit=${visit.id}`}>Review Revenue claim</a>}
+              {managed && ["receipt_received","submission_unknown"].includes(visit.status) && <button className="secondary" onClick={() => setUpdating("submitted")}>Record claim reference</button>}
+              {managed && visit.status === "receipt_received" && <button className="secondary" onClick={() => setUpdating("submission_unknown")}>Flag uncertain submission</button>}
+              {managed && visit.status === "submission_unknown" && <button className="secondary" onClick={() => setUpdating("receipt_received")}>Confirm claim was never sent</button>}
+              {managed && ["submitted","reimbursement_pending"].includes(visit.status) && <button className="secondary" onClick={() => setUpdating("reimbursement_pending")}>Record pending reimbursement</button>}
+              {managed && ["submitted","reimbursement_pending"].includes(visit.status) && <button className="secondary" onClick={() => setUpdating("settled")}>Record settlement</button>}
+              {managed && ["receipt_received","submitted","reimbursement_pending"].includes(visit.status) && (visit.reimbursed ?? 0) === 0 && <button className="secondary" onClick={() => setUpdating("no_reimbursement")}>Record no reimbursement</button>}
             </div>}
+            {tab==="expenses" && <AgentActivity items={data.activity?.filter(item=>item.visit_id===visit.id)??[]}/>}
           </> : <div className="empty-detail"><span className="mark" aria-hidden="true">+</span><h2 id="detail-title">{loading ? "Loading inbox" : "No visit selected"}</h2><p>{loading ? "Getting your visits." : "Add a visit or pick one from the inbox to attach a receipt."}</p></div>}
         </section>
       </div>
-      {taxYears.length > 0 && <section className="tax-summary detail" aria-labelledby="tax-heading">
+      {(tab==="home" || tab==="claims") && !loading && !error && <AgentActivity items={data.activity??[]} panel linkClaims showEmpty={tab==="home"}/>}
+      {(managed || tab==="claims") && taxCandidates.length>0 && <section className="tax-summary detail" aria-labelledby="unreimbursed-heading">
+        <h2 id="unreimbursed-heading">Unreimbursed expenses</h2>
+        <p className="meta">Review which expenses qualify before adding them to your Revenue draft.</p>
+        <ul>{taxCandidates.map(item=><li key={item.id}><a href={`/inbox/tax-claim?visit=${item.id}`}>
+          {item.provider} · {date.format(new Date(item.occurred_at))} · {money(unreimbursed(item) ?? 0)}
+        </a></li>)}</ul>
+      </section>}
+      {(managed || tab==="claims") && taxYears.length > 0 && <section className="tax-summary detail" aria-labelledby="tax-heading">
         <h2 id="tax-heading">Revenue health-expense draft</h2>
-        <p className="meta">Qualifying expense amounts to review for filing. <a className="connector-icon connector-icon--inline" href={revenuePortal} target="_blank" rel="noopener noreferrer" aria-label="Open Revenue myAccount in a new tab" title="Revenue myAccount"><img src={revenueIcon} alt="" width="24" height="24" /></a></p>
+        <p className="meta">Qualifying expense amounts to review for filing. <a className="connector-icon connector-icon--inline" href={data.claims?.browser ? "/inbox/private-browser?provider=revenue" : revenuePortal} target="_blank" rel="noopener noreferrer" aria-label="Open Revenue myAccount in a new tab" title="Revenue myAccount"><img src={revenueIcon} alt="" width="24" height="24" /></a></p>
         {taxYears.map(year => {
           const lines = taxLines.filter(item => item.tax_year === year);
           const total=lines.reduce((sum,item)=>sum+item.tax_eligible!,0);
@@ -297,7 +324,7 @@ export default function Inbox({ signOut }: {signOut: string}) {
           </section>;
         })}
       </section>}
-      {billing && <section className="tax-summary detail" id="fees" aria-labelledby="fee-heading">
+      {managed && billing && <section className="tax-summary detail" id="fees" aria-labelledby="fee-heading">
         <h2 id="fee-heading">Valetodo service fee</h2>
         <p className="meta">5% of final insurer payouts and health-expense tax relief you received. Payment is a one-time charge you approve in Stripe.</p>
         <dl className="facts">
@@ -315,6 +342,7 @@ export default function Inbox({ signOut }: {signOut: string}) {
           {billing.pending!=null && <button className="secondary" disabled={pending} onClick={()=>void mutate(()=>request("?action=cancel-checkout",{}),"Checkout status updated.")}>Cancel checkout</button>}
         </div>}
       </section>}
+      <SalusTabs active={tab}/>
     </main>
   );
 }

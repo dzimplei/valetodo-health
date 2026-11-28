@@ -5,7 +5,33 @@ const googleOutcome = document.querySelector("#google-outcome");
 const googleDisconnect = document.querySelector("#google-disconnect");
 const setupStatus = document.querySelector("#setup-status");
 const googleLinks = document.querySelectorAll("[data-google]");
+const insurerTile = document.querySelector("#insurer-tile");
+const connectionFlow=document.querySelector("[data-connection-flow]");
+const setupReturnKey="valetodo-setup-return";
 let publicKey = "";
+
+function pendingDestination() {
+  const query=new URLSearchParams(location.search);
+  const stage=query.get("next");
+  const visit=query.get("visit");
+  if (stage==="receipt" && !visit) return "/inbox/receipt";
+  return ["receipt","claim","tax-claim"].includes(stage) && /^[0-9a-f-]{36}$/i.test(visit ?? "") ?
+    `/inbox/${stage}?visit=${visit}` : "";
+}
+let returnTo=pendingDestination();
+try {
+  if (returnTo) sessionStorage.setItem(setupReturnKey,returnTo);
+  else returnTo=sessionStorage.getItem(setupReturnKey) ?? "";
+} catch {}
+
+function showPanel(id) {
+  for (const panel of document.querySelectorAll("[data-connection-panel]")) panel.hidden=panel.id!==id;
+  document.getElementById(id)?.scrollIntoView({block:"nearest"});
+}
+if (connectionFlow) {
+  document.querySelector("#wallet-tile").addEventListener("click",()=>showPanel("wallet-connection"));
+  if (location.hash==="#wallet-connection") showPanel("wallet-connection");
+}
 
 function showGoogle(message, canDisconnect = false) {
   googleOutcome.hidden = !message;
@@ -29,10 +55,16 @@ async function refreshSettings() {
   if (document.querySelector("#onboarding")) {
     document.querySelector("#setup-insurer").textContent = settings.setup.insurer ? "Saved" : "Required";
     document.querySelector("#setup-source").textContent = settings.setup.source ? "Connected" : "Required";
-    document.querySelector("#finish-setup").disabled = !settings.setup.insurer || !settings.setup.source;
+    const finish=document.querySelector("#finish-setup");
+    if (finish) {
+      finish.disabled = !settings.setup.insurer || !settings.setup.source;
+      if (connectionFlow) finish.hidden=finish.disabled;
+    }
   }
-  if (settings.insurer) insurer.elements.insurer.value = settings.insurer;
-  document.querySelector("#wallet-disconnect").hidden = !settings.wallet;
+  if (settings.insurer && insurer) insurer.elements.insurer.value = settings.insurer;
+  for (const status of document.querySelectorAll("[data-insurer-selected]")) status.hidden=status.dataset.insurerSelected!==settings.insurer;
+  const walletDisconnect=document.querySelector("#wallet-disconnect");
+  if (walletDisconnect) walletDisconnect.hidden = !settings.wallet;
   document.querySelector("#wallet-connect").textContent = settings.wallet ? "Replace Shortcut token" : "Set up iPhone Shortcut";
   walletStatus.textContent = settings.wallet
     ? settings.wallet.verified ? "Apple Pay Shortcut connected." : "Waiting for the first Shortcut request."
@@ -46,6 +78,25 @@ async function refreshSettings() {
   }
   publicKey = settings.push.key;
   pushStatus.textContent = settings.push.devices ? "Device notifications enabled." : "Device notifications are off.";
+  if (connectionFlow) {
+    document.querySelector("#push-enable").hidden=!settings.push.key || Boolean(settings.push.devices);
+    const walletTile=document.querySelector("#wallet-tile");
+    walletTile.dataset.state=settings.wallet?.verified?"connected":"ready";
+  }
+  if (insurerTile && settings.insurerPortal) {
+    const {href,label,external,saved}=settings.insurerPortal;
+    insurerTile.setAttribute("href",href);
+    insurerTile.title=label;
+    insurerTile.setAttribute("aria-label",label);
+    insurerTile.dataset.state=saved ? "connected" : "ready";
+    if (external) {
+      insurerTile.target="_blank";
+      insurerTile.rel="noopener noreferrer";
+    } else {
+      insurerTile.removeAttribute("target");
+      insurerTile.removeAttribute("rel");
+    }
+  }
   return settings;
 }
 
@@ -78,7 +129,7 @@ function button(selector, status, action) {
   });
 }
 
-insurer.addEventListener("submit", async event=>{
+insurer?.addEventListener("submit", async event=>{
   event.preventDefault();
   const status = insurer.querySelector('[role="status"]');
   try {
@@ -88,9 +139,27 @@ insurer.addEventListener("submit", async event=>{
   } catch (error) { status.textContent = error.message; }
 });
 
+const insurerStatus=document.querySelector("#insurer-status");
+for (const link of document.querySelectorAll("[data-insurer-connect]")) {
+  link.addEventListener("click",async event=>{
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (link.getAttribute("aria-disabled")==="true") return;
+    link.setAttribute("aria-disabled","true");
+    try {
+      await send("insurer",{insurer:link.dataset.insurerConnect});
+      location.assign(link.href);
+    } catch (error) {
+      insurerStatus.textContent=error.message;
+      link.removeAttribute("aria-disabled");
+    }
+  });
+}
+
 button("#finish-setup",setupStatus,async()=>{
   await send("finish-setup");
-  location.assign("/inbox");
+  try { sessionStorage.removeItem(setupReturnKey); } catch {}
+  location.assign(/^\/inbox\/(?:receipt|claim|tax-claim)\?visit=[0-9a-f-]{36}$/i.test(returnTo)?returnTo:"/inbox");
 });
 button("#refresh-setup",setupStatus,async()=>{
   const {setup} = await refreshSettings();
@@ -138,6 +207,7 @@ button("#push-enable",pushStatus,async()=>{
   try { await send("push-subscribe",{subscription:device.toJSON()}); }
   catch (error) { if (!existing) await device.unsubscribe(); throw error; }
   pushStatus.textContent = "Receipt notifications enabled on this device.";
+  if (connectionFlow) document.querySelector("#push-enable").hidden=true;
 });
 button("#push-disable",pushStatus,async()=>{
   const worker = await registration;

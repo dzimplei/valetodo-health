@@ -3,8 +3,8 @@ self.addEventListener("push", event => {
   try { data=event.data?.json()||{}; } catch {}
   const id=typeof data.id==="string"&&/^[0-9a-f-]{36}$/.test(data.id)?data.id:null;
   event.waitUntil(self.registration.showNotification("Valetodo",{
-    body:data.test?"Notifications are working.":"You have a new item in your private inbox.",
-    data:{path:id?"/inbox?visit="+id:"/inbox"},
+    body:data.test?"Notifications are working.":"A receipt may be needed. Open Valetodo to add it.",
+    data:{path:id?"/inbox/receipt?visit="+id:"/inbox"},
     tag:id||"valetodo-test", icon:"/inbox/icon-192.png",
   }));
 });

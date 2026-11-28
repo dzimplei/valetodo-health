@@ -9,7 +9,21 @@ Keep service credentials in the deployment environment. `VALETODO_STATE` sets th
 - **Resend** requires `VALETODO_RESEND_API_KEY`, restricted to sending on the verified domain, and `VALETODO_RESEND_FROM`. Set `VALETODO_OWNER_EMAIL` for first owner sign-in. The owner can invite other accounts from Connections.
 - **Google** uses `VALETODO_GOOGLE_CLIENT_ID` and `VALETODO_GOOGLE_CLIENT_SECRET`. Register the two callback paths, `/inbox/google/callback/calendar` and `/inbox/google/callback/gmail`, on the configured public origin. Enable the Calendar API for calendar detection. Enable the Gmail API, meet the applicable Google restricted-scope requirements, and set `VALETODO_GMAIL_ENABLED=1` to offer Gmail. Use `VALETODO_GOOGLE_OWNER_ONLY=1` to limit OAuth during a pilot.
 - **Apple Pay** uses the iPhone Shortcuts Transaction trigger and a scoped token created in Connections. Use the connection's test signal before finishing setup. Web push devices subscribe individually. On iPhone, add Valetodo to the Home Screen before subscribing.
-- **Provider portals** are linked from Connections and `/inbox/portals`. The optional `VALETODO_PRIVATE_BROWSER=1` owner pilot also requires the separate Linux browser broker under `provider-browser/`. Direct Revolut Open Banking, WhatsApp ingestion, and automatic portal submissions are pending.
+- **Provider portals** for Vhi, Laya, Irish Life Health and Revenue are linked from Connections and `/inbox/portals`. The optional `VALETODO_PRIVATE_BROWSER=1` owner pilot requires the Linux browser broker under `provider-browser/`. Saving a browser stores its approved-domain cookies under the account key. Session cookies are reusable for up to 24 hours, subject to the provider’s own expiry. Direct Revolut Open Banking and WhatsApp ingestion are pending.
+
+## Claim runner
+
+The signed-in owner can run a synthetic browser claim at `/inbox/claim-demo`. The configured model operates the bundled sample insurer in a separate Linux Chromium worker. The page shows the live browser and its confirmation, settlement, and balance. The worker uses an empty network allowlist and writes no real visit, claim, or tax record.
+
+For a real visit, **Open insurer with receipt** opens the account's private browser. **Attach Valetodo receipt** transfers the selected original to the provider's upload field. The transfer reads the encrypted account-scoped receipt and hands Chromium the bytes in memory. The visit and selected receipt must belong to the signed-in account.
+
+**Submit claim** uses the shared Jimply model gateway. GitHub Copilot connects over the loopback Chat Completions endpoint. Other configured models use the loopback Responses endpoint. Provision a dedicated inference key in `VALETODO_PROVIDER_KEY` restricted to the selected model in `VALETODO_PROVIDER_MODEL` and connection in `VALETODO_PROVIDER_CONNECTION`. The model receives the treatment category and a limited list of supported portal actions. The browser fills the member’s approved values and attaches the retained receipt locally. Set `VALETODO_PRIVATE_BROWSER_USERS=1` to enable private browsers for invited accounts.
+
+Resolve an uncertain submission in the insurer portal before retrying. Once a final insurer outcome is entered, any unreimbursed balance appears for eligibility review. The Revenue draft records reviewed amounts.
+
+**Read with Copilot** sends an explicitly selected PNG, JPEG or WebP image to the configured GitHub Copilot model through Jimply. The user confirms or edits the extracted details and the browser uploads the original attachment. The test claim can use that same screenshot in the synthetic insurer and Revenue sandboxes.
+
+**Add receipt to Revenue with Copilot** records one approved general health expense and its reimbursement in myAccount’s Receipts Tracker. It uses the same private Chromium session, pauses for sign-in or unfamiliar controls, and records confirmed and uncertain upload outcomes separately to guard against duplicate receipts. The account holder completes the final declaration and signature in myAccount. Install `/usr/bin/convert` (ImageMagick) for browser-compatible downsizing of oversized receipt images.
 
 ## Fee payments
 

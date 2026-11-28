@@ -4,6 +4,11 @@ import { setupComplete, verifyWallet } from "./connections";
 import { saveAppointment } from "./appointments";
 import { healthcareAppointment, healthcarePayment } from "./health-signals";
 import { z } from "zod";
+import { claimBusy, claimOverview, readSavedReceipt, startClaim } from "./claims";
+import { revenueBusy, revenueOverview, startRevenue } from "./revenue-claims";
+import { maximumBytes, mimeOf, uploadedScreenshot } from "./receipt-file";
+import { readReceiptWithCopilot } from "./claim-agent";
+import { getAgentActivity, getAgentScreenshot } from "./agent-activity";
 import { insurerIds, type Insurer } from "./insurers";
 import { billingOverview, cancelFeeCheckout, reconcileFeeCheckout, recordTaxRelief, startFeeCheckout } from "./billing";
 
@@ -51,7 +56,6 @@ type Visit = {
   updated_at: string;
 };
 
-const maximumBytes = 10 * 1024 * 1024;
 const responseHeaders = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 const json = (body: object, status = 200) => Response.json(body, { status, headers: responseHeaders });
 const failure = (error: string, status = 400) => json({ error }, status);
@@ -72,6 +76,13 @@ export async function GET(request: Request) {
 async function readInbox(request: Request) {
   const user = "owner";
   const params = new URL(request.url).searchParams;
+  const screenshot=params.get("agentScreenshot");
+  if (screenshot!==null) {
+    const image=visitId.safeParse(screenshot).success ? getAgentScreenshot(screenshot) : null;
+    if (!image) return failure("Screenshot not found.",404);
+    return new Response(new Uint8Array(image.data),{headers:{...responseHeaders,"Content-Type":image.type,
+      "Content-Disposition":"inline","Cross-Origin-Resource-Policy":"same-origin"}});
+  }
   const attachment = params.get("attachment");
   if (attachment) {
     if (!visitId.safeParse(attachment).success) return failure("Attachment not found.", 404);
@@ -92,7 +103,10 @@ async function readInbox(request: Request) {
     db().prepare("SELECT a.* FROM attachments a JOIN visits v ON v.id = a.visit_id WHERE v.owner = ? ORDER BY a.uploaded_at DESC").bind(user),
     db().prepare("SELECT e.visit_id, e.source FROM events e JOIN visits v ON v.id = e.visit_id WHERE v.owner = ? GROUP BY e.visit_id, e.source").bind(user),
   ]);
-  return json({ visits: visits.results, files: files.results, signals: signals.results, billing:billingOverview() });
+  const selected=visitId.safeParse(params.get("visit"));
+  const revenue=selected.success ? revenueOverview(selected.data) : null;
+  return json({ visits: visits.results, files: files.results, signals: signals.results, billing:billingOverview(), claims:claimOverview(),revenue,
+    activity:getAgentActivity(selected.success?selected.data:undefined) });
 }
 
 export async function receiveSignal(body: unknown, user = "owner", notify = true) {
@@ -149,17 +163,6 @@ export async function receiveSignal(body: unknown, user = "owner", notify = true
   return json({ id, linked: Boolean(existing) }, existing ? 200 : 201);
 }
 
-function mimeOf(buffer: ArrayBuffer) {
-  const bytes = new Uint8Array(buffer);
-  const tag = (start: number, end: number) => String.fromCharCode(...bytes.slice(start, end));
-  if (tag(0, 5) === "%PDF-") return "application/pdf";
-  if ([137,80,78,71,13,10,26,10].every((part, i) => bytes[i] === part)) return "image/png";
-  if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "image/jpeg";
-  if (tag(0, 4) === "RIFF" && tag(8, 12) === "WEBP") return "image/webp";
-  if (tag(4, 8) === "ftyp" && ["heic", "heix", "hevc", "hevx", "mif1", "msf1"].includes(tag(8, 12))) return "image/heic";
-  return null;
-}
-
 async function attach(request: Request, user: string) {
   if (Number(request.headers.get("Content-Length")) > maximumBytes + 65_536) return failure("Use a file under 10 MB.", 413);
   const form = await request.formData();
@@ -190,6 +193,7 @@ async function attach(request: Request, user: string) {
 }
 
 async function updateVisit(body: unknown, user: string) {
+  if (claimBusy() || revenueBusy()) return failure("Claim processing is in progress. Check its status before recording a change.",409);
   const parsed = change.safeParse(body);
   if (!parsed.success) return failure("Check the visit details and amounts.");
   const next = parsed.data;
@@ -229,6 +233,14 @@ async function changeInbox(request: Request, action: string | null, scope?: stri
   const user="owner";
   try {
     if (action === "attach") return await attach(request, user);
+    if (action === "read-upload") {
+      if (request.headers.get("Origin")!==new URL(request.url).origin) return failure("Start from Valetodo.",403);
+      const details=await (async()=>{
+        const file=await uploadedScreenshot((await request.formData()).get("file"));
+        return file ? readReceiptWithCopilot(file) : null;
+      })().catch(()=>null);
+      return details ? json(details) : failure("Copilot couldn't read the screenshot. Enter the receipt details to continue.",422);
+    }
     if (!request.headers.get("Content-Type")?.startsWith("application/json")) return failure("Send JSON.", 415);
     const body = await request.json();
     if (action === "appointment") {
@@ -249,6 +261,20 @@ async function changeInbox(request: Request, action: string | null, scope?: stri
       return await receiveSignal({...event.data,confirmed:!category.quiet},user,!category.quiet);
     }
     if (action === "update") return await updateVisit(body, user);
+    if (action === "submit-claim") {
+      if (request.headers.get("Origin")!==new URL(request.url).origin) return failure("Start the claim from Valetodo.",403);
+      const result=await startClaim(body);
+      return result.status===202 ? json({started:true},202) : failure(result.error ?? "The claim could not start.",result.status);
+    }
+    if (action === "read-receipt" || action === "record-revenue") {
+      if (request.headers.get("Origin")!==new URL(request.url).origin) return failure("Start from Valetodo.",403);
+      if (action==="read-receipt") {
+        const details=await readSavedReceipt(body).catch(()=>null);
+        return details ? json(details) : failure("Copilot couldn't read this screenshot. You can still enter the details yourself.",422);
+      }
+      const result=await startRevenue(body);
+      return result.status===202 ? json({started:true},202) : failure(result.error ?? "The Revenue receipt could not start.",result.status);
+    }
     if (action === "record-tax-relief") {
       const input=z.object({year:z.number().int().min(2000).max(new Date().getFullYear()),amount:money}).safeParse(body);
       if (!input.success) return failure("Enter a tax year and the relief amount you received.");
