@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { normalizeEmail, verifyEmailCode, signedIn, sessionCookie, signOut, createInvite, listAccounts } from "./auth";
 import { GET as inboxGet, POST as inboxPost } from "./inbox-api";
-import { connectionsPage, getConnections, saveInsurer, setWallet, disconnectWallet, finishSetup, setupComplete, portalsPage } from "./connections";
+import { connectionsPage, getConnections, saveInsurer, setWallet, disconnectWallet, finishSetup, setupComplete, skipSetup, portalsPage } from "./connections";
 import { withTenant } from "./storage";
 import { processAppointments } from "./appointments";
 import { disconnectGoogle, googleCallback, googleStart, isSource, processGoogle } from "./google";
@@ -125,7 +125,7 @@ function authPage(signingOut = false, setup = false) {
     '<script type="module" src="/inbox/signout.js"></script>');
   const content=`<h1 id="signin-heading">Sign in</h1>
 <form id="request-code" method="post" action="/inbox/signin/code" class="form">${renderTextInput({label:"Email",id:"sign-in-email",htmlName:"email",type:"email",autoComplete:"username",maxLength:254,required:true})}${renderButton({label:"Email me a code",icon:mailIcon,variant:"primary",type:"submit"})}</form>
-<form id="verify-code" method="post" action="/inbox/signin/verify" class="form" hidden>${renderTextInput({label:"Sign-in code",id:"sign-in-code",htmlName:"code",inputMode:"numeric",autoComplete:"one-time-code",pattern:"[0-9]{6}",maxLength:6,required:true})}${renderButton({label:"Verify code",variant:"primary",type:"submit"})}<button type="button" id="change-email" class="flow-text-button">Use another email or request a new code</button></form>
+<form id="verify-code" method="post" action="/inbox/signin/verify" class="form" hidden>${renderTextInput({label:"Sign-in code",id:"sign-in-code",htmlName:"code",inputMode:"numeric",autoComplete:"one-time-code",controlClassName:"auth-code-control",pattern:"[0-9]{6}",maxLength:6,required:true})}${renderButton({label:"Verify code",variant:"primary",type:"submit"})}<button type="button" id="change-email" class="flow-text-button">Use another email or request a new code</button></form>
 <p id="auth-status" role="status" class="meta"></p>
 ${googleSignInReady ? '<button type="button" class="secondary auth-action" id="google-signin"><img src="/inbox/connector-icons/google.png" width="18" alt="">Sign in with Google</button>' : ""}
 ${renderButton({label:"Skip and load test setup",href:"/inbox/test-setup",icon:testSetupIcon})}
@@ -432,6 +432,7 @@ ${renderButton({label:"Run test claim",variant:"primary",type:"submit"})}</form>
         const bad=(error:string)=>json(res,400,{error});
         switch (data?.type) {
           case "insurer": return saveInsurer(data.insurer) ? ok() : bad("Choose an insurer.");
+          case "skip-setup": return skipSetup(data.step) ? ok() : bad("Go back to your current setup step.");
           case "finish-setup": return finishSetup() ? ok() : bad("Finish connecting your sources, insurer and Revenue first.");
           case "apple-wallet": return json(res,200,{token:setWallet()});
           case "disconnect-wallet": disconnectWallet(); return ok();
@@ -466,7 +467,7 @@ ${renderButton({label:"Run test claim",variant:"primary",type:"submit"})}</form>
     }
     if (req.method === "GET" || req.method === "HEAD") {
       const loggedIn = Boolean(account);
-      if (path === "/privacy") return send(res,200,html(privacyPage()),"text/html; charset=utf-8");
+      if (path === "/privacy") return send(res,200,html(privacyPage(puterOrigin())),"text/html; charset=utf-8");
       if (path === "/privacy-demo") return send(res,200,html(privacyDemoPage(),'<script type="module" src="/inbox/privacy-demo.js"></script>'),"text/html; charset=utf-8");
       if (path === "/history" || path === "/notifications") {
         const next=path.slice(1);

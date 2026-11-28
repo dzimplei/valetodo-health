@@ -65,7 +65,7 @@ bind(open,async()=>{
   view.hidden=false;
   open.hidden=true;
   close.hidden=false;
-  bootTimer=setTimeout(()=>{status.textContent="The sign-in page is taking longer than expected. You can reopen it or try another sign-in method.";},18000);
+  bootTimer=setTimeout(()=>{status.textContent="The sign-in page is taking longer than expected. Close it and try again.";},18000);
 });
 bind(save,async()=>{
   if (!frame || !ticket) return;

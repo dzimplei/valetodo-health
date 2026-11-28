@@ -6,12 +6,12 @@ import { googleStatus } from "./google";
 import { pushStatus } from "./notifications";
 import { insurerIds, insurers, revenueIcon, revenuePortal, type Insurer } from "./insurers";
 import { browserAvailable, hasSavedProviderSession } from "./provider-browser";
-import { renderButton, salusBrand } from "./salus-html";
+import { renderButton, salusBrand, walletIcon } from "./salus-html";
 import { publicOrigin } from "./origin";
 
-type Profile = { insurer?: Insurer; wallet?: { verified?: boolean }; setupComplete?: boolean };
 const setupSteps=["sources","insurer","revenue"] as const;
 type SetupStep=typeof setupSteps[number];
+type Profile = { insurer?: Insurer; wallet?: { verified?: boolean }; setupComplete?: boolean; skippedSetup?: SetupStep[] };
 const setupLink=(step:SetupStep)=>"/inbox/connections?step="+step;
 function read(): Profile {
   const protectedProfile = privateJson<Profile>("connection.vd");
@@ -31,19 +31,29 @@ export function getConnections() {
   const privateLinks=browserAvailable(accountId());
   const portal=insurerPortal(profile.insurer,privateLinks);
   const revenueSaved=privateLinks && hasSavedProviderSession("revenue");
-  const setup={
-    source:Object.values(google).every(connection=>!connection.enabled || connection.status==="connected"),
+  const ready:Record<SetupStep,boolean>={
+    sources:Object.values(google).every(connection=>!connection.enabled || connection.status==="connected"),
     insurer:Boolean(profile.insurer && (!privateLinks || profile.insurer==="other" || portal.saved)),
     revenue:!privateLinks || revenueSaved,
-    complete:profile.setupComplete===true,
   };
+  const skipped=profile.skippedSetup ?? [];
+  const setup={source:ready.sources,insurer:ready.insurer,revenue:ready.revenue,skipped,complete:profile.setupComplete===true};
   return {push:pushStatus(),google,insurer:profile.insurer ?? null,wallet,setup,revenueSaved,insurerPortal:portal};
 }
 export const setupComplete = () => read().setupComplete===true;
+export function skipSetup(value:unknown) {
+  const step=setupSteps.find(item=>item===value);
+  if (!step) return false;
+  const {setup}=getConnections();
+  if (setup.complete || setup.skipped.includes(step)) return true;
+  if (availableSetupStep(setup,step)!==step) return false;
+  write({...read(),skippedSetup:[...setup.skipped,step]});
+  return true;
+}
 export function finishSetup() {
   if (setupComplete()) return true;
   const {setup}=getConnections();
-  if (!setup.insurer || !setup.source || !setup.revenue) return false;
+  if (!setupSteps.every(step=>stepReady(setup,step))) return false;
   write({...read(),setupComplete:true});
   return true;
 }
@@ -116,8 +126,12 @@ export function portalsPage(privateLinks = false) {
 function availableSetupStep(setup:ConnectionSettings["setup"],requested:string | null) {
   const requestedStep=setupSteps.find(step=>step===requested);
   if (setup.complete) return requestedStep ?? "sources";
-  const next=!setup.source ? "sources" : !setup.insurer ? "insurer" : "revenue";
+  const next=setupSteps.find(step=>!stepReady(setup,step)) ?? "revenue";
   return requestedStep && setupSteps.indexOf(requestedStep)<=setupSteps.indexOf(next) ? requestedStep : next;
+}
+
+function stepReady(setup:ConnectionSettings["setup"],step:SetupStep) {
+  return setup.skipped.includes(step) || (step==="sources" ? setup.source : setup[step]);
 }
 
 function setupPage(requested:string | null,privateLinks:boolean) {
@@ -126,18 +140,20 @@ function setupPage(requested:string | null,privateLinks:boolean) {
   const index=setupSteps.indexOf(step);
   const back=index===0 ? settings.setup.complete ? '/inbox/notifications' : null : setupLink(setupSteps[index-1]);
   const title={sources:"Connect Gmail and Calendar",insurer:"Add your health insurer",revenue:"Connect Revenue"}[step];
-  const ready=step==="sources" ? settings.setup.source : step==="insurer" ? settings.setup.insurer : settings.setup.revenue;
+  const ready=stepReady(settings.setup,step) || settings.setup.complete;
   const label=step==="revenue" ? "Go to receipts" : "Continue";
-  const next=ready || settings.setup.complete
+  const next=ready
     ? renderButton({label,variant:"primary",...(step==="revenue" ? {id:"finish-setup"} : {href:setupLink(setupSteps[index+1])})})
-    : `<button type="button" class="primary" disabled>${label}</button>`;
+    : renderButton({label,variant:"primary",isDisabled:true});
+  const skip=renderButton({label:"Skip",id:"skip-setup",variant:"secondary",
+    ...{"data-setup-step":step,"data-setup-next":step==="revenue" ? "" : setupLink(setupSteps[index+1])}});
   const content=step==="sources" ? setupSources(settings) : step==="insurer" ? setupInsurers(settings,privateLinks) : setupRevenue(settings,privateLinks);
-  return `<main class="app receipt-app">
+  return `<main class="app receipt-app setup-app">
 <header class="receipt-header">${salusBrand}${back ? `<a href="${back}">Back</a>` : ""}</header>
 <section class="receipt-panel">
 <p class="meta">Step ${index+1} of ${setupSteps.length}</p><h1>${title}</h1>
 ${content}
-<footer class="receipt-actions">${next}</footer>
+<footer class="receipt-actions">${next}${skip}</footer>
 <p class="meta" id="setup-status" role="status"></p>
 </section></main>`;
 }
@@ -155,21 +171,21 @@ function setupSources(settings:ConnectionSettings) {
     return `<li class="setup-row"><img src="/inbox/connector-icons/${source}.svg" width="24" height="24" alt="">
 <strong>${names[source]}</strong>${control || `<span class="meta">${status}</span>`}</li>`;
   }).join("");
-  return `<ul class="setup-rows">${rows}</ul>
+  return `<ul class="setup-rows">${rows}
+<li class="setup-row">${walletIcon}
+<span><strong>Apple Wallet</strong><small class="meta" id="wallet-status" role="status">${settings.wallet?.verified ? "Connected" : settings.wallet ? "Waiting for your Shortcut" : "Optional"}</small></span>
+${renderButton({label:"Set up iPhone Shortcut",id:"wallet-connect",size:"md"})}
+</li></ul>
 <p id="google-outcome" role="status" class="meta" hidden></p>
 ${settings.setup.complete && Object.values(settings.google).some(connection=>connection.status==="connected")
     ? '<button type="button" class="secondary" id="google-disconnect">Disconnect Gmail and Calendar</button>' : ""}
-<details class="receipt-options"><summary>Apple Wallet (optional)</summary>
-<p>Use an iPhone Shortcut to send payment alerts for your selected card.</p>
-<p id="wallet-status" class="meta" role="status">${settings.wallet?.verified ? "Connected" : ""}</p>
-<div class="receipt-actions">${renderButton({label:settings.wallet?"Replace Shortcut token":"Set up iPhone Shortcut",id:"wallet-connect"})}
-${renderButton({label:"Disconnect Apple Wallet",id:"wallet-disconnect",hidden:!settings.wallet})}</div>
+${renderButton({label:"Disconnect Apple Wallet",id:"wallet-disconnect",hidden:!settings.wallet})}
 <div id="wallet-details" hidden>
 <label>Authorization header<input id="wallet-token" type="text" readonly></label>
 <p>In Shortcuts, add a Transaction automation and choose your card. Use Get Contents of URL to send a POST to <code>${publicOrigin}/inbox/api?action=signal</code>.</p>
 <p>Add the Authorization header above. Send <code>source</code> as <code>apple-wallet</code>, <code>provider</code> as the merchant, a unique <code>externalId</code> and an ISO 8601 <code>occurredAt</code>. The optional <code>amount</code> is in cents.</p>
 <p>Append <code>&amp;test=1</code> to try the Shortcut without creating a receipt reminder.</p>
-</div></details>`;
+</div>`;
 }
 
 function setupInsurers(settings:ConnectionSettings,privateLinks:boolean) {
@@ -180,18 +196,17 @@ function setupInsurers(settings:ConnectionSettings,privateLinks:boolean) {
     const label=portal.saved ? "Open" : privateLinks ? "Connect" : "Select";
     return `<li class="setup-row"><img src="/inbox/connector-icons/insurer.svg" width="24" height="24" alt="">
 <span><strong>${insurers[id].name}</strong>${selected ? `<small class="meta">${privateLinks ? portal.saved ? "Session saved" : "Sign in and save your session" : "Selected"}</small>` : ""}</span>
-${renderButton({label,href,size:"md",variant:selected?"secondary":"primary","aria-label":label+" "+insurers[id].name,
+${renderButton({label,href,size:"md","aria-label":label+" "+insurers[id].name,
   ...{"data-insurer-connect":id,"data-select-only":privateLinks?"false":"true"}})}</li>`;
   }).join("");
   return `<ul class="setup-rows">${providers}</ul>
-${renderButton({label:settings.insurer==="other"?"Other or no insurer selected":"Other or no insurer",id:"select-other-insurer"})}
 <p id="insurer-status" class="meta" role="status"></p>`;
 }
 
 function setupRevenue(settings:ConnectionSettings,privateLinks:boolean) {
   const control=privateLinks
-    ? renderButton({label:settings.revenueSaved?"Open myAccount":"Connect myAccount",href:"/inbox/private-browser?provider=revenue&open=1&setup=1"})
-    : renderButton({label:"Open myAccount",href:revenuePortal,target:"_blank",rel:"noopener noreferrer"});
+    ? renderButton({label:settings.revenueSaved?"Open myAccount":"Connect myAccount",href:"/inbox/private-browser?provider=revenue&open=1&setup=1",size:"md"})
+    : renderButton({label:"Open myAccount",href:revenuePortal,target:"_blank",rel:"noopener noreferrer",size:"md"});
   return `<ul class="setup-rows"><li class="setup-row"><img src="${revenueIcon}" width="24" height="24" alt="">
 <strong>Revenue myAccount</strong>${control}</li></ul>
 <p class="meta">${settings.revenueSaved ? "Session saved." : privateLinks ?

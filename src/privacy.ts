@@ -47,8 +47,9 @@ ${testSetup ? '<a class="flow-privacy-link" href="/inbox/test-setup">Skip and lo
 </dialog>`;
 }
 
-export function privacyPage() {
-  return `<main class="app auth privacy-page"><header class="topbar">${salusBrand}</header><section class="detail auth-card"><h1>Privacy and consent</h1><div class="privacy-scroll">${privacyDetails()}</div><p><a href="/inbox/privacy-demo">Try the synthetic demo</a></p></section></main>`;
+export function privacyPage(browserOrigin:string | null) {
+  const source=browserOrigin ? `<p><a href="${browserOrigin}/source.tar.gz">Download the private browser’s source code</a></p>` : "";
+  return `<main class="app auth privacy-page"><header class="topbar">${salusBrand}</header><section class="detail auth-card"><h1>Privacy and consent</h1><div class="privacy-scroll">${privacyDetails()}</div><p><a href="/inbox/privacy-demo">Try the synthetic demo</a></p>${source}</section></main>`;
 }
 
 export function privacyDemoPage() {

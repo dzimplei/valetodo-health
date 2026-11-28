@@ -203,8 +203,6 @@ export function puterBrowserPage(provider:Provider,origin:string,setup=false) {
   <div class="actions">${renderButton({variant:"primary",id:"puter-open",label:saved?"Open saved session":"Open provider sign-in"})}
   ${renderButton({variant:"primary",id:"puter-save",label:"Save and close",hidden:true})}${renderButton({id:"puter-close",label:"Close without saving",hidden:true})}</div>
   <p role="status" id="puter-status" class="meta"></p>
-  <a class="flow-text-button" href="/inbox/private-browser?provider=${provider}&amp;engine=chromium&amp;manage=1${setup?"&amp;setup=1":""}">Try another sign-in method</a>
-  <p class="meta puter-source"><a href="${origin}/source.tar.gz">Browser.js source</a></p>
   </aside>
 </div></main>`;
 }

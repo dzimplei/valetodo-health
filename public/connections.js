@@ -6,6 +6,7 @@ const googleDisconnect = document.querySelector("#google-disconnect");
 const setupStatus = document.querySelector("#setup-status");
 const googleLinks = document.querySelectorAll("[data-google]");
 const insurerTile = document.querySelector("#insurer-tile");
+const setupPage = document.querySelector(".setup-app");
 const setupReturnKey="valetodo-setup-return";
 let publicKey = "";
 
@@ -56,10 +57,10 @@ async function refreshSettings() {
   const walletDisconnect=document.querySelector("#wallet-disconnect");
   if (walletDisconnect) walletDisconnect.hidden = !settings.wallet;
   const walletConnect=document.querySelector("#wallet-connect");
-  if (walletConnect) walletConnect.textContent = settings.wallet ? "Replace Shortcut token" : "Set up iPhone Shortcut";
+  if (walletConnect && !setupPage) walletConnect.textContent = settings.wallet ? "Replace Shortcut token" : "Set up iPhone Shortcut";
   if (walletStatus) walletStatus.textContent = settings.wallet
-    ? settings.wallet.verified ? "Apple Pay Shortcut connected." : "Waiting for the first Shortcut request."
-    : "Apple Pay is available through Shortcuts.";
+    ? settings.wallet.verified ? "Connected" : "Waiting for your Shortcut"
+    : setupPage ? "Optional" : "Apple Pay is available through Shortcuts.";
   for (const link of googleLinks) {
     const name = link.title;
     const status = settings.google[link.dataset.google];
@@ -101,7 +102,7 @@ for (const link of googleLinks) {
 refreshSettings().catch(error=>showGoogle(error.message));
 const outcome = new URLSearchParams(location.search).get("google");
 if (outcome && googleOutcome) {
-  showGoogle(outcome==="connected" ? "Google access is connected." : "Google could not connect. Try again.");
+  if (outcome!=="connected") showGoogle("Google could not connect. Try again.");
   const current=new URL(location.href);
   current.searchParams.delete("google");
   history.replaceState(null,"",current);
@@ -111,7 +112,7 @@ function button(selector, status, action) {
   document.querySelector(selector)?.addEventListener("click", async event=>{
     const control = event.currentTarget;
     control.disabled = true;
-    try { await action(); }
+    try { await action(control); }
     catch (error) { if (status) status.textContent = error.message; }
     finally { control.disabled = false; }
   });
@@ -145,15 +146,17 @@ for (const link of document.querySelectorAll("[data-insurer-connect]")) {
   });
 }
 
-button("#select-other-insurer",insurerStatus,async()=>{
-  await send("insurer",{insurer:"other"});
-  location.reload();
-});
-button("#finish-setup",setupStatus,async()=>{
+async function finishSetup() {
   await send("finish-setup");
   try { sessionStorage.removeItem(setupReturnKey); } catch {}
   const safe=/^\/inbox\/(?:(?:receipt|claim|tax-claim)\?visit=[0-9a-f-]{36}|receipt|history|notifications)$/i.test(returnTo);
   location.assign(safe ? returnTo : "/inbox");
+}
+button("#finish-setup",setupStatus,finishSetup);
+button("#skip-setup",setupStatus,async control=>{
+  await send("skip-setup",{step:control.dataset.setupStep});
+  if (control.dataset.setupNext) location.assign(control.dataset.setupNext);
+  else await finishSetup();
 });
 button("#refresh-setup",setupStatus,async()=>{
   const {setup} = await refreshSettings();

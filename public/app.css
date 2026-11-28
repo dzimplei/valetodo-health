@@ -264,7 +264,7 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh}
 .salus-narrow{--shell-width:clamp(36rem,76vw,68rem)}
 .salus-intro{margin:12px 0 18px}
 .salus-shell.flow-auth{--shell-width:100vw}
-.salus-shell.flow-auth .auth-card{display:grid;gap:12px;width:min(100%,40rem);margin:clamp(1rem,5vh,3rem) auto 0;padding:clamp(16px,3vw,30px)}
+.salus-shell.flow-auth .auth-card{display:grid;gap:12px;width:min(100%,clamp(36rem,65vw,64rem));margin:clamp(1rem,5vh,3rem) auto 0;padding:clamp(16px,3vw,36px)}
 .salus-shell.flow-auth .auth-card h1{margin:0 0 6px}
 .salus-shell.flow-auth .auth-card .form{max-width:none}
 .salus-shell.flow-auth .auth-card .secondary{display:flex;justify-content:center;align-items:center}
@@ -274,6 +274,7 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh}
 .salus-shell.flow-auth #google-signin img{width:18px;height:auto;flex:none}
 .salus-shell.flow-auth #auth-status{margin:0}
 .salus-shell.flow-auth #auth-status:empty{display:none}
+.flow-auth .auth-code-control #sign-in-code:focus{outline:none}
 .salus-shell .flow-receipt{margin-top:var(--spacing-3)}
 .salus-shell .claim-columns,.salus-shell .portal-columns{margin-top:var(--spacing-4)}
 .salus-shell .salus-connection-card{margin:0 0 12px}
@@ -314,12 +315,18 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh}
 .salus-demo #sample-status{margin-top:var(--spacing-3)}
 .salus-demo-browser{margin-top:var(--spacing-4)}
 .salus-demo-browser .flow-portal-preview{border:0;border-radius:0}
-.app.salus-shell.private-browser{--shell-width:120rem;width:min(calc(100% - 2 * var(--shell-gutter)),var(--shell-width));max-width:none;padding-inline:var(--shell-gutter)}
-.salus-shell .portal-actions{grid-row:1}
-.salus-shell .portal-columns:has(#private-view[hidden]){display:block;max-width:440px;margin-inline:auto}
+.app.salus-shell:is(.private-browser,.puter-page){--shell-width:100vw;width:calc(100% - 2 * var(--shell-gutter));max-width:none;padding-inline:var(--shell-gutter)}
+.salus-shell .portal-columns{grid-template-columns:minmax(0,1fr) clamp(16rem,25vw,28rem)}
+.salus-shell .portal-columns>.flow-portal{grid-area:1/1}
+.salus-shell .portal-actions{grid-area:1/2}
+.salus-shell .portal-columns:has(> .flow-portal[hidden]){display:block}
 .salus-shell .portal-actions h1{font-size:1.5rem}
 .salus-shell .portal-actions #private-existing{width:100%}
-@media(max-width:740px){.salus-shell .portal-actions{grid-row:auto}}
+@media(max-width:740px){
+  .salus-shell .portal-columns{grid-template-columns:minmax(0,1fr)}
+  .salus-shell .portal-actions{grid-area:1/1}
+  .salus-shell .portal-columns>.flow-portal{grid-area:2/1}
+}
 @media(min-width:741px){.salus-dashboard .workspace{grid-template-columns:minmax(220px,.65fr) minmax(0,1.35fr)}}
 @media(min-width:840px){
   .salus-shell.flow-connections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 22px;align-content:start;align-items:start}
@@ -329,7 +336,7 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh}
   .salus-shell .flow-receipt{max-width:unset;width:min(100%,620px)}
   .salus-shell .flow-receipt .form{max-width:none}
 }
-@media(max-width:520px){.salus-shell,.app.salus-shell.private-browser{width:100%;margin:0;min-height:100dvh;border:0;border-radius:0;box-shadow:none;padding-inline:12px}.salus-tabs{border-radius:0}.salus-dashboard .intro{flex-direction:row}}
+@media(max-width:520px){.salus-shell,.app.salus-shell:is(.private-browser,.puter-page){width:100%;margin:0;min-height:100dvh;border:0;border-radius:0;box-shadow:none;padding-inline:12px}.salus-tabs{border-radius:0}.salus-dashboard .intro{flex-direction:row}}
 
 .agent-activity{margin-top:var(--spacing-5);min-height:0}
 .agent-activity h2{margin-bottom:var(--spacing-3)}
@@ -348,8 +355,7 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh}
 .agent-capture figcaption{margin-top:var(--spacing-1);font-size:.8rem}
 @media(min-width:1100px){.agent-activity-feed .agent-activity-list{grid-template-columns:repeat(2,minmax(0,1fr))}.agent-activity-list>li:only-child{grid-column:1/-1}}
 
-.puter-view iframe{display:block;border:0;width:100%;height:clamp(500px,73vh,940px);background:var(--color-background-surface)}
-.puter-page .flow-text-button{display:inline-block;margin-top:.5rem;font-size:.85rem}
+.puter-view iframe{display:block;border:0;width:100%;height:max(24rem,calc(100dvh - 9rem));background:var(--color-background-surface)}
 
 .receipt-app{width:100%;max-width:760px;padding:0 clamp(16px,4vw,32px) 48px}
 .receipt-app.claim-demo{max-width:none;padding-inline:clamp(16px,3vw,56px)}
@@ -398,14 +404,26 @@ input[type="checkbox"]{appearance:auto;accent-color:var(--color-accent)}
 .receipt-navigation a:hover,.receipt-navigation a[aria-current="page"]{background:var(--color-overlay-hover)}
 .receipt-navigation a[aria-current="page"]{font-weight:var(--font-weight-semibold)}
 .setup-rows{list-style:none;padding:0;margin:0}
+.setup-app{max-width:none;padding-inline:clamp(12px,3.5vw,64px)}
+.setup-app [hidden]{display:none!important}
+.setup-app .receipt-panel{padding:clamp(var(--spacing-4),3vw,var(--spacing-9))}
+.setup-app .receipt-actions{margin-block-start:var(--spacing-2)}
+:is(.setup-app,.flow-auth,.private-browser,.puter-page){
+  --color-accent:var(--color-text-teal);
+  --color-on-accent:var(--color-on-dark);
+  --focus-outline-color:var(--color-text-teal);
+}
+:is(.setup-app,.flow-auth,.private-browser,.puter-page) a.astryx-button{text-decoration:none;color:var(--color-text-primary)}
+:is(.setup-app,.flow-auth,.private-browser,.puter-page) a.astryx-button[data-variant="primary"]{color:var(--color-on-accent)}
 .setup-row,.reminder-row{display:grid;align-items:center;gap:var(--spacing-2);min-height:var(--spacing-11);padding-block:var(--spacing-3)}
 .setup-row{grid-template-columns:auto minmax(0,1fr) auto}
+.setup-row>svg{color:var(--color-text-teal)}
 .reminder-row{grid-template-columns:minmax(0,1fr) auto}
 .setup-rows li+li{border-top:1px solid var(--color-border)}
 .setup-row small,.reminder-row small{display:block;margin-block-start:var(--spacing-1)}
 .setup-row .astryx-button,.reminder-row .astryx-button{justify-self:end}
 .receipt-panel p[role="status"]:empty{display:none}
-.receipt-options>p,.receipt-options #wallet-details>p{margin-block-start:var(--spacing-2)}
-.receipt-options #wallet-details{margin-block-start:var(--spacing-3);overflow-wrap:anywhere}
-.receipt-options #wallet-token{width:100%;padding:var(--spacing-2);border:1px solid var(--color-border-emphasized);border-radius:var(--radius-element)}
-@media(max-width:26rem){.setup-row .astryx-button{justify-self:start;grid-column:2}}
+.setup-app #wallet-details>p{margin-block-start:var(--spacing-2)}
+.setup-app #wallet-details{overflow-wrap:anywhere}
+.setup-app #wallet-token{width:100%;padding:var(--spacing-2);border:1px solid var(--color-border-emphasized);border-radius:var(--radius-element)}
+@media(max-width:30rem){.setup-row>:last-child{justify-self:start;grid-column:2}}
