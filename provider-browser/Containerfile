@@ -1,5 +1,6 @@
 FROM localhost/valetodo-provider-base:1
-COPY worker.mjs providers.mjs claim-tools.mjs demo-portal.mjs revenue-tools.mjs revenue-portal.mjs screencast.mjs /worker/
+COPY worker.mjs providers.mjs claim-tools.mjs demo-portal.mjs revenue-tools.mjs revenue-portal.mjs screencast.mjs demo-theme.css /worker/
+COPY demo-theme.LICENSE.txt /worker/
 USER 1000:1000
 ENV HOME=/tmp
 ENTRYPOINT ["node", "/worker/worker.mjs"]

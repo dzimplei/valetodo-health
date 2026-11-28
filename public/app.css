@@ -359,8 +359,8 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh}
 .claim-demo-viewer[hidden],.claim-demo-cursor[hidden]{display:none}
 .claim-demo-viewer figcaption{font-weight:650}
 .claim-demo-screen{position:relative;min-width:0}
-.claim-demo-cursor{position:absolute;pointer-events:none;border:2px solid #0d5c49;background:#fff8;border-radius:50%;
-  width:20px;height:20px;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #fff9;transition:left 90ms linear,top 90ms linear}
+.claim-demo-cursor{position:absolute;pointer-events:none;border:var(--focus-outline-width) solid var(--color-text-teal);background:color-mix(in srgb,var(--color-on-dark) 55%,transparent);border-radius:var(--radius-full);
+  width:var(--spacing-5);height:var(--spacing-5);transform:translate(-50%,-50%);box-shadow:0 0 0 var(--focus-outline-width) color-mix(in srgb,var(--color-on-dark) 60%,transparent);transition:left 90ms linear,top 90ms linear}
 @media(min-width:900px){.claim-demo-layout:has(.claim-demo-viewer:not([hidden])){grid-template-columns:minmax(320px,2fr) minmax(0,5fr)}}
 .receipt-header,.receipt-heading,.receipt-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .receipt-header{min-height:70px;border-bottom:1px solid var(--line);margin-bottom:24px}

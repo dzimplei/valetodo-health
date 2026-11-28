@@ -1,0 +1,39 @@
+@import "../src/astryx.css";
+
+:root {
+  color-scheme: light;
+  background: var(--color-background-body);
+  color: var(--color-text-primary);
+  font: var(--text-body-weight) var(--text-body-size) / var(--text-body-leading) var(--font-family-body);
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--spacing-4) var(--spacing-8);
+  background: var(--color-background-card);
+  border-bottom: var(--border-width-thin, 1px) solid var(--color-border);
+  font-size: var(--font-size-lg);
+}
+header span { color: var(--color-text-secondary); font-size: var(--font-size-base); }
+main { max-width: 54rem; margin: var(--spacing-10) auto; padding-inline: var(--spacing-5); }
+h1 { margin-bottom: var(--spacing-4); font: var(--text-heading-1-weight) var(--font-size-4xl) / var(--text-heading-1-leading) var(--font-family-heading); }
+h2 { margin-bottom: var(--spacing-3); font: var(--text-heading-2-weight) var(--text-heading-2-size) / var(--text-heading-2-leading) var(--font-family-heading); }
+form, section { background: var(--color-background-card); border: var(--border-width-thin, 1px) solid var(--color-border); border-radius: var(--radius-container); padding: var(--spacing-5); }
+form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-4); }
+form label { display: grid; gap: var(--spacing-1); font-weight: var(--font-weight-medium); }
+form label:has(input[type=file]) { grid-column: 1 / -1; }
+input, select, button { min-height: var(--spacing-10); padding: var(--spacing-2) var(--spacing-3); border-radius: var(--radius-element); }
+input, select { border: var(--border-width-thin, 1px) solid var(--color-border-emphasized); background: var(--color-background-surface); }
+button { justify-self: start; background: var(--color-accent); color: var(--color-on-accent); font-weight: var(--font-weight-semibold); cursor: pointer; }
+button:hover { background: color-mix(in srgb, var(--color-accent) 84%, var(--color-background-surface)); }
+:where(button, input, select):focus-visible { outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color); outline-offset: var(--focus-outline-offset); }
+section p + button { margin-top: var(--spacing-3); }
+dl { margin-bottom: var(--spacing-4); }
+dl div { display: flex; justify-content: space-between; gap: var(--spacing-3); padding-block: var(--spacing-2); border-bottom: var(--border-width-thin, 1px) solid var(--color-border); }
+dd { font-weight: var(--font-weight-semibold); }
+[hidden] { display: none !important; }
+@media (max-width: 39rem) {
+  header { flex-wrap: wrap; gap: var(--spacing-2); padding-inline: var(--spacing-4); }
+  form { grid-template-columns: 1fr; }
+}

@@ -1,5 +1,4 @@
-export const demoRevenuePortal=`<!doctype html><html lang="en"><meta charset="utf-8"><title>Sample Revenue</title>
-<style>body{margin:0;background:#f3f7f8;font:20px system-ui;color:#17324b}header{background:#123950;padding:20px 40px;color:white;display:flex;justify-content:space-between}main{max-width:860px;margin:42px auto}form,section{background:white;padding:22px;border:1px solid #b7cbd5;border-radius:12px}form{display:grid;grid-template-columns:1fr 1fr;gap:16px}label{display:grid;gap:5px}input,select,button{font:inherit;padding:9px;border:1px solid #9fb8c5;border-radius:6px}button{background:#176183;color:white;cursor:pointer}span{font-size:16px}[hidden]{display:none!important}</style>
+export const demoRevenuePortal=`<!doctype html><html lang="en-IE" data-astryx-theme="neutral" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sample Revenue</title></head><body>
 <header><strong>Sample Revenue</strong><span>Sandbox · No filing with Revenue</span></header><main>
 <h1 id="heading">Receipts Tracker</h1><button id="add" type="button">Add new receipt</button>
 <form hidden id="expense"><label>Date expense paid<input type="date" name="date" required></label><label>Category<select name="category" required><option value="">Choose</option><option>Health</option></select></label>
@@ -25,4 +24,4 @@ document.querySelector('#file').onclick=()=>{
   document.querySelector('#reference').textContent='Test reference: TAX-SAMPLE-'+token;
   review.hidden=true;document.querySelector('#done').hidden=false;heading.textContent='Revenue sandbox confirmation';
 };
-</script>`;
+</script></body></html>`;

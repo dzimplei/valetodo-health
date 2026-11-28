@@ -1,10 +1,5 @@
 export const demoPortal = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Sample insurer</title><style>
-*{box-sizing:border-box}body{margin:0;background:#fbf9fd;color:#392649;font:20px system-ui,sans-serif}
-header{background:white;border-bottom:1px solid #ede6f0;padding:19px 35px;display:flex;justify-content:space-between;font-size:22px}header span{font-size:17px;color:#675975}
-main{max-width:880px;margin:38px auto;padding:0 22px}h1{letter-spacing:-.045em;font-size:43px;margin:0 0 12px}
-form,section{background:#fff;border:1px solid #ece3f0;border-radius:13px;padding:22px}form{display:grid;grid-template-columns:1fr 1fr;gap:15px}label{display:grid;gap:7px;font-size:17px;font-weight:650}input,select{min-height:44px;padding:7px 10px;border:1px solid #ded2e5;border-radius:8px;font:inherit;color:#392649;background:#fff}label:last-of-type{grid-column:1/-1}button{justify-self:start;border:0;border-radius:8px;color:white;background:#6b4488;font:650 18px system-ui;padding:12px 17px;cursor:pointer}dl{margin:0 0 16px}dl div{display:flex;justify-content:space-between;border-bottom:1px solid #efe9f1;padding:10px 0}dd{margin:0;font-weight:700}[hidden]{display:none!important}
-</style></head><body><header><strong>Sample insurer</strong><span>Member claims · demo portal</span></header><main>
+<html lang="en-IE" data-astryx-theme="neutral" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sample insurer</title></head><body><header><strong>Sample insurer</strong><span>Member claims · demo portal</span></header><main>
 <h1 id="heading">Everyday claims</h1>
 <button type="button" id="start">Make a claim</button>
 <form id="claim" hidden>

@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 import { providers, allowsHost, allowsNetwork } from "./providers.mjs";
 import { createClaimTools } from "./claim-tools.mjs";
@@ -75,6 +76,7 @@ async function begin(saved) {
   startupStage="navigation";
   if (demo) {
     await page.setContent(revenueDemo?demoRevenuePortal:demoPortal);
+    await page.addStyleTag({content:await readFile(new URL("./demo-theme.css",import.meta.url),"utf8")});
     startupStage="ready";
     return;
   }

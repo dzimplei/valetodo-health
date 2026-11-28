@@ -27,6 +27,7 @@ const prefix = "/inbox";
 const assetRoot = new URL("./public/", import.meta.url);
 const assets = new Map([
   ["/astryx.css", "text/css; charset=utf-8"],
+  ["/fonts/figtree.LICENSE.txt", "text/plain; charset=utf-8"],
   ["/app.css", "text/css; charset=utf-8"],
   ["/app.js", "application/javascript; charset=utf-8"],
   ["/auth.js", "application/javascript; charset=utf-8"],
@@ -177,7 +178,13 @@ const server = createServer(async (req, res) => {
     const font = /^\/fonts\/figtree-latin(?:-ext)?-(?:400|500|600|700)-normal-[A-Z0-9]{8}\.woff2$/.test(path);
     const type = font ? "font/woff2" : assets.get(path);
     if (type && (req.method === "GET" || req.method === "HEAD")) {
-      return send(res, 200, req.method === "HEAD" ? "" : readFileSync(new URL(path.slice(1), assetRoot)), type);
+      try {
+        const data = readFileSync(new URL(path.slice(1), assetRoot));
+        return send(res, 200, req.method === "HEAD" ? "" : data, type, font ? {"Cache-Control":"public, max-age=31536000, immutable"} : {});
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        return send(res, 404, "Not found.");
+      }
     }
 
     const headers = new Headers();

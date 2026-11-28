@@ -13,6 +13,8 @@ Keep service credentials in the deployment environment. `VALETODO_STATE` sets th
 - **Apple Pay** uses the iPhone Shortcuts Transaction trigger and a scoped token created in Connections. Use the connection's test signal before finishing setup. Web push devices subscribe individually. On iPhone, add Valetodo to the Home Screen before subscribing.
 - **Provider portals** for Vhi, Laya, Irish Life Health and Revenue are linked from Connections and `/inbox/portals`. The optional `VALETODO_PRIVATE_BROWSER=1` owner pilot requires the Linux browser broker under `provider-browser/`. Saving a browser stores its approved-domain cookies under the account key. Session cookies are reusable for up to 24 hours, subject to the provider’s own expiry. Direct Revolut Open Banking and WhatsApp ingestion are pending.
 
+Run `npm run build` before packaging the app or building the Chromium worker image. Deploy `public/astryx.css` and `public/fonts/` with the app bundle. Build the worker from `provider-browser/`, including the generated `demo-theme.css` and font license.
+
 On Oracle Linux, prepare the broker’s Chromium seccomp profile from Podman’s installed profile. Chromium uses `chroot` inside its own user namespace to start its sandbox. The worker continues to run with all container capabilities dropped.
 
 ```sh
