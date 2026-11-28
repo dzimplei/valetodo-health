@@ -11,11 +11,13 @@
     "test": "npm run build && python3 tests/billing-smoke.py"
   },
   "dependencies": {
+    "@mercuryworkshop/wisp-js": "0.4.1",
     "jose": "6.2.6",
     "lucide-react": "0.460.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "web-push": "4.0.0",
+    "ws": "8.21.0",
     "zod": "3.25.76"
   },
   "devDependencies": {

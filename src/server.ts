@@ -9,7 +9,8 @@ import { disconnectGoogle, googleCallback, googleStart, isSource, processGoogle 
 import { processNotices, removePushDevice, setPushDevice, testNotification } from "./notifications";
 import { emailSignInReady, requestEmailCode } from "./resend";
 import { privacyDemoPage, privacyDialog, privacyPage } from "./privacy";
-import { browserAvailable, browserCommand, browserFrame, browserStream, expireProviderSessions, isBrowserProvider, isTestBrowser, privateBrowserPage } from "./provider-browser";
+import { browserAvailable, browserCommand, browserFrame, browserStream, expireProviderSessions, isBrowserProvider, isTestBrowser, privateBrowserPage, puterBrowserPage } from "./provider-browser";
+import { openPuter, puterOrigin, puterSession, revokePuter, servePuter, upgradePuter } from "./puter";
 import { receiveStripeWebhook, reconcileFeeCheckout } from "./billing";
 import { attachClaimReceipt, demoAvailable, runClaimDemo } from "./claims";
 import { runRevenueDemo } from "./revenue-claims";
@@ -28,6 +29,7 @@ const assets = new Map([
   ["/auth.js", "application/javascript; charset=utf-8"],
   ["/privacy-dialog.js", "application/javascript; charset=utf-8"],
   ["/privacy-demo.js", "application/javascript; charset=utf-8"],
+  ["/puter-browser.js", "application/javascript; charset=utf-8"],
   ["/private-browser.js", "application/javascript; charset=utf-8"],
   ["/portal-stream.js", "application/javascript; charset=utf-8"],
   ["/claim-demo.js", "application/javascript; charset=utf-8"],
@@ -114,6 +116,7 @@ async function bufferBody(req: IncomingMessage, byteLimit: number) {
 
 const server = createServer(async (req, res) => {
   try {
+    if (servePuter(req,res)) return;
     const url = new URL(req.url || "/", origin);
     if (url.origin !== origin || !["GET", "HEAD", "POST"].includes(req.method || "")) return send(res, 404, "Not found.");
     if (req.method === "GET" || req.method === "HEAD") {
@@ -150,7 +153,7 @@ const server = createServer(async (req, res) => {
     for (const [key, value] of Object.entries(req.headers)) if (value) headers.set(key, Array.isArray(value) ? value.join(", ") : value);
     if (req.method === "POST" && ((headers.has("Origin") && headers.get("Origin") !== origin) || headers.get("Sec-Fetch-Site") === "cross-site")) return json(res, 403, { error: "Request origin does not match." });
     const isApi = path === "/api";
-    const body = req.method === "POST" ? await bufferBody(req, isApi || path==="/claim-demo" ? maximumBytes + 65_536 : 4096) : undefined;
+    const body = req.method === "POST" ? await bufferBody(req, isApi || path==="/claim-demo" ? maximumBytes + 65_536 : path==="/puter/session" ? 200_000 : 4096) : undefined;
     const request = new Request(url, { method: req.method, headers, body });
 
     if (isApi && (req.method === "GET" || req.method === "POST")) {
@@ -159,6 +162,8 @@ const server = createServer(async (req, res) => {
       return res.end(Buffer.from(await answer.arrayBuffer()));
     }
     if (path === "/signout" && req.method === "POST") {
+      const account=signedIn(request);
+      if (account) revokePuter(account.id);
       res.writeHead(303, { ...security, Location: "/inbox", "Set-Cookie": signOut(request) });
       return res.end();
     }
@@ -192,6 +197,28 @@ const server = createServer(async (req, res) => {
       return res.end();
     }
     const account=signedIn(request);
+    if (path==="/puter/session" && req.method==="POST") {
+      if (!account) return json(res,401,{error:"Sign in to open your private browser."});
+      if (!puterOrigin() || !browserAvailable(account.id)) return json(res,404,{error:"Puter is unavailable for this account."});
+      if (headers.get("Origin")!==origin || !headers.get("Content-Type")?.startsWith("application/json")) return json(res,403,{error:"Open the browser from Salus."});
+      const data=await request.json();
+      if (!isBrowserProvider(data?.provider)) return json(res,400,{error:"Choose a provider."});
+      const provider=data.provider;
+      return withTenant(account.id,async()=>{
+        if (data.action==="open") {
+          const opened=openPuter(provider,request);
+          return opened?json(res,200,opened):json(res,429,{error:"The browser is busy. Try again in a moment."});
+        }
+        if (data.action!=="close" && data.action!=="save") return json(res,400,{error:"Choose a browser action."});
+        if (data.action==="save" && !Array.isArray(data.cookies)) return json(res,400,{error:"The browser did not return session cookies."});
+        const result=await puterSession(provider,data.ticket,data.action==="save"?data.cookies:undefined);
+        if (result==="ok") return json(res,200,{saved:data.action==="save"});
+        if (result==="empty") return json(res,422,{error:"No eligible session cookies to save. Finish signing in and try again."});
+        if (result==="invalid") return json(res,400,{error:"These session cookies could not be saved."});
+        if (result==="busy") return json(res,409,{error:"A claim is using your private browser. Try saving again when it finishes."});
+        return json(res,409,{error:"This browser connection expired. Open it again."});
+      });
+    }
     if (path==="/claim-demo" && ["GET","POST"].includes(req.method || "")) {
       if (!account) {
         if (req.method==="POST") return json(res,401,{error:"Sign in to run the sample claim."});
@@ -255,6 +282,7 @@ ${sampleViewer("sample","Test insurer")}${sampleViewer("sample-revenue","Revenue
             const attached=await attachClaimReceipt(data.provider,data.visit,data.receipt).catch(()=>false);
             return attached ? json(res,200,{attached:true}) : json(res,409,{error:"Open the insurer’s claim page with its receipt upload field, then try again."});
           }
+          if (data.action==="forget") revokePuter(account.id,data.provider);
           const result=await browserCommand(data.provider,data).catch(()=>({status:503,state:undefined}));
           return json(res,result.status,result.state??(result.status===200 ? {} : {error:result.status===409
             ? "A private browser is already open, or this session closed." : "Valetodo could not complete the browser action."}));
@@ -269,6 +297,12 @@ ${sampleViewer("sample","Test insurer")}${sampleViewer("sample-revenue","Revenue
           const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
           const attachment=provider!=="revenue" && uuid.test(visit) && uuid.test(receipt) ? {visit,receipt} : undefined;
           const taxVisit=url.searchParams.get("taxVisit") ?? "";
+          const usePuter=puterOrigin();
+          const engine=url.searchParams.get("engine");
+          if (usePuter && !attachment && !taxVisit && engine!=="chromium" && (provider!=="irish-life-health" || engine==="puter")) {
+            return send(res,200,html(puterBrowserPage(provider,usePuter),'<script type="module" src="/inbox/puter-browser.js"></script>'),
+              "text/html; charset=utf-8",{"Content-Security-Policy":security["Content-Security-Policy"]+"; frame-src "+usePuter});
+          }
           return send(res,200,html(privateBrowserPage(provider,attachment,provider==="revenue" && uuid.test(taxVisit) ? taxVisit : undefined,url.searchParams.get("manage")==="1"),'<script type="module" src="/inbox/private-browser.js"></script>'),
             "text/html; charset=utf-8",{"Content-Security-Policy":policy});
         }
@@ -395,6 +429,7 @@ ${sampleViewer("sample","Test insurer")}${sampleViewer("sample-revenue","Revenue
   }
 });
 
+server.on("upgrade",upgradePuter);
 server.requestTimeout = 30_000;
 server.headersTimeout = 15_000;
 server.listen(port,"127.0.0.1",()=>console.log(`Valetodo listening on 127.0.0.1:${port}`));

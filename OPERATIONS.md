@@ -23,6 +23,25 @@ jq '(.syscalls[] | select(.names | index("chroot")) | .names) |= map(select(. !=
 sudo install -m 0644 chromium-seccomp.json /srv/valetodo-browser/chromium-seccomp.json
 ```
 
+## Puter Browser.js on Salus
+
+Build the shell from Browser.js commit `75282df8fafc4b741d49125b5806703ceb0cc0b7`. Use Node 24 and pnpm 10.12.1. In a fresh upstream checkout at that commit, run:
+
+```sh
+python3 /path/to/salus/puter-browser/prepare.py .
+VITE_SALUS_PARENT_ORIGIN=https://salus.dzimplei.com \
+  VITE_ISOLATION_ORIGIN=https://salus-frame.dzimplei.com \
+  ./cv build chrome
+python3 /path/to/salus/puter-browser/package.py . /tmp/salus-puter \
+  https://salus.dzimplei.com https://salus-frame.dzimplei.com
+```
+
+Install the packaged directory at `/srv/valetodo-health/puter` or set `VALETODO_PUTER_ASSETS`. Set `VALETODO_PUTER_ORIGIN=https://salus-browser.dzimplei.com` and `VALETODO_PUTER_SANDBOX=https://salus-frame.dzimplei.com`. The application checks the package manifest against its configured public URL and sandbox origin.
+
+Deploy `puter-browser/wrangler.toml` in the Cloudflare account for `dzimplei.com`. The routes require proxied DNS for the shell and one-level generated sandbox hostnames. They serve static assets only. The authenticated WebSocket relay connects directly to Salus. Browser sessions use distinct sandbox hostnames, and **Save and close** keeps allowed provider cookies encrypted with the Salus account for use by the claim runner.
+
+With `VALETODO_PUTER_ENABLED=0`, verify the deployed shell over HTTPS and check its CSP for the configured Salus origin. Set `VALETODO_PUTER_ENABLED=1` once the public routes are reachable and confirm the **Puter Browser.js** label from a signed-in Salus account. Vhi, Laya and Revenue use Puter for sign-in. Irish Life Health opens in Chromium while its login compatibility is unresolved. Receipt uploads and tax-return review continue in Chromium.
+
 ## Claim runner
 
 Signed-in users with access to the private browser and model can run a synthetic browser claim at `/inbox/claim-demo`. The configured model operates the bundled sample insurer in a separate Linux Chromium worker. The page shows the live browser and its confirmation, settlement, and balance. The worker uses an empty network allowlist and writes no real visit, claim, or tax record.

@@ -170,10 +170,10 @@ export function privateBrowserPage(provider:Provider, attachment?:{visit:string;
   const saved=Boolean(savedState(provider));
   const back=attachment?"/inbox/claim?visit="+attachment.visit:taxVisit?"/inbox/tax-claim?visit="+taxVisit:"/inbox/connections";
   const afterSave=attachment ? back+"&amp;resume=1" : back;
-  return `<main class="app private-browser app-flow salus-shell" id="private-browser" data-provider="${provider}" data-return="${afterSave}"${attachment ? ` data-visit="${attachment.visit}" data-receipt="${attachment.receipt}"` : ""}>
+  return `<main class="app private-browser app-flow salus-shell" id="private-browser" data-browser-engine="chromium" data-provider="${provider}" data-return="${afterSave}"${attachment ? ` data-visit="${attachment.visit}" data-receipt="${attachment.receipt}"` : ""}>
 <header class="topbar">${salusBrand}<a id="private-return" href="${back}">${attachment||taxVisit?"Back to review":"Connections"}</a></header>
 <div class="flow-columns portal-columns">
-  <section id="private-view" class="flow-portal" hidden aria-label="Remote provider browser"><header><p id="private-host"></p><span>Private browser</span></header>
+  <section id="private-view" class="flow-portal" hidden aria-label="Remote provider browser"><header><p id="private-host"></p><span>Chromium</span></header>
   <div class="private-frame" id="private-frame" tabindex="0" aria-label="Interact with the remote browser"><img id="private-image" alt="Your private provider browser" width="1280" height="800" draggable="false"><textarea id="private-keyboard" aria-label="Type into the selected provider field" autocomplete="off" autocapitalize="off" spellcheck="false" rows="1"></textarea></div></section>
   <aside class="detail flow-card portal-actions"><h1>${name}</h1><p class="meta">${taxVisit?"Review and submit your health-expense claim in myAccount.":"Sign in inside this private browser. Complete any verification requested by the provider."}</p>
   <div class="actions" id="private-browser-actions"><button type="button" class="primary" id="private-open">${saved?"Open saved session":"Open private browser"}</button><button type="button" class="primary" id="private-save" hidden>Save and close</button></div>
@@ -188,10 +188,10 @@ export function privateBrowserPage(provider:Provider, attachment?:{visit:string;
 export function puterBrowserPage(provider:Provider,origin:string) {
   const name=provider==="revenue" ? "Revenue myAccount" : insurers[provider].name;
   const saved=hasSavedProviderSession(provider);
-  return `<main class="app app-flow salus-shell puter-page" id="puter-browser" data-provider="${provider}" data-shell="${origin}">
+  return `<main class="app app-flow salus-shell puter-page" id="puter-browser" data-browser-engine="puter" data-provider="${provider}" data-shell="${origin}">
 <header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header>
 <div class="flow-columns portal-columns">
-  <section class="flow-portal puter-view" id="puter-view" hidden aria-label="Provider sign-in browser"></section>
+  <section class="flow-portal puter-view" id="puter-view" hidden aria-label="Provider sign-in browser"><header>Puter Browser.js</header><div id="puter-frame"></div></section>
   <aside class="detail flow-card portal-actions"><h1>${name}</h1><p class="meta">Sign in to your provider, then choose Save and close.</p>
   <div class="actions"><button type="button" class="primary" id="puter-open">${saved?"Open saved session":"Open provider sign-in"}</button>
   <button type="button" class="primary" id="puter-save" hidden>Save and close</button><button type="button" class="secondary" id="puter-close" hidden>Close without saving</button></div>

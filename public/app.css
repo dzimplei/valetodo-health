@@ -332,3 +332,6 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh;background:#e7e5e4}
 .agent-capture img{display:block;width:100%;height:auto}
 .agent-capture figcaption{margin-top:4px;font-size:.8rem}
 @media(min-width:1100px){.agent-activity-feed .agent-activity-list{grid-template-columns:repeat(2,minmax(0,1fr))}.agent-activity-list>li:only-child{grid-column:1/-1}}
+
+.puter-view iframe{display:block;border:0;width:100%;height:clamp(500px,73vh,940px);background:white}
+.puter-page .flow-text-button{display:inline-block;margin-top:.5rem;font-size:.85rem}
