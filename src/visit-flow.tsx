@@ -4,7 +4,8 @@ import { Card } from "@astryxdesign/core/Card";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Heading } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { date, day, insuranceStatus, money, ReceiptHeader, request, toCents, unreimbursed, type Attachment, type InboxData, type Visit } from "./inbox";
+import { date, day, insuranceStatus, money, request, toCents, unreimbursed, type Attachment, type InboxData, type Visit } from "./inbox";
+import { SalusNavigation } from "./salus-ui";
 import { insurers, revenuePortal, treatments, type Insurer } from "./insurers";
 import type { ReceiptReading } from "./claim-agent";
 
@@ -246,7 +247,7 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
             {error && <p className="error" role="alert">{error}</p>}
             <Button variant="primary" size="lg" type="submit" isDisabled={Boolean(pending)} label={pending || "Submit to insurer"}/>
           </form>
-        : data.claims?.agent ? <Button size="lg" href="/inbox/connections#insurer-connection" label="Connect insurer"/>
+        : data.claims?.agent ? <Button size="lg" href="/inbox/connections?step=insurer" label="Connect insurer"/>
           : <p className="meta">The receipt agent is temporarily unavailable.</p>)}
       {(uncertain || visit.status === "receipt_received") && <InsurerOutcome visit={visit} insurer={insurer} waiting={false} reload={reload}/>}
     </>}
@@ -332,7 +333,7 @@ export default function VisitFlow({upload}:{upload:boolean}) {
   }, [running, reload]);
 
   return <main className="app receipt-app">
-    <ReceiptHeader back/>
+    <SalusNavigation active={upload ? "receipts" : "history"}/>
     {error && <p className="error" role="alert">{error}</p>}
     {!data && !error && <p className="meta" role="status">Loading…</p>}
     {data && visitId && !visit && <p>Receipt unavailable.</p>}

@@ -10,6 +10,9 @@ import { renderButton, salusBrand } from "./salus-html";
 import { publicOrigin } from "./origin";
 
 type Profile = { insurer?: Insurer; wallet?: { verified?: boolean }; setupComplete?: boolean };
+const setupSteps=["sources","insurer","revenue"] as const;
+type SetupStep=typeof setupSteps[number];
+const setupLink=(step:SetupStep)=>"/inbox/connections?step="+step;
 function read(): Profile {
   const protectedProfile = privateJson<Profile>("connection.vd");
   if (protectedProfile) return protectedProfile;
@@ -25,17 +28,22 @@ export function getConnections() {
     ? {matchedPayments, verified:profile.wallet.verified ?? matchedPayments>0}
     : null;
   const google=googleStatus();
-  const source=Boolean(wallet?.verified || google.calendar.enabled && google.calendar.status==="connected" ||
-    google.gmail.enabled && google.gmail.status==="connected");
-  const setup={insurer:Boolean(profile.insurer),source,complete:profile.setupComplete===true};
-  return {push:pushStatus(),google,insurer:profile.insurer ?? null,wallet,setup,
-    insurerPortal:insurerPortal(profile.insurer,browserAvailable(accountId()))};
+  const privateLinks=browserAvailable(accountId());
+  const portal=insurerPortal(profile.insurer,privateLinks);
+  const revenueSaved=privateLinks && hasSavedProviderSession("revenue");
+  const setup={
+    source:Object.values(google).every(connection=>!connection.enabled || connection.status==="connected"),
+    insurer:Boolean(profile.insurer && (!privateLinks || profile.insurer==="other" || portal.saved)),
+    revenue:!privateLinks || revenueSaved,
+    complete:profile.setupComplete===true,
+  };
+  return {push:pushStatus(),google,insurer:profile.insurer ?? null,wallet,setup,revenueSaved,insurerPortal:portal};
 }
 export const setupComplete = () => read().setupComplete===true;
 export function finishSetup() {
   if (setupComplete()) return true;
   const {setup}=getConnections();
-  if (!setup.insurer || !setup.source) return false;
+  if (!setup.insurer || !setup.source || !setup.revenue) return false;
   write({...read(),setupComplete:true});
   return true;
 }
@@ -105,36 +113,94 @@ export function portalsPage(privateLinks = false) {
   return `<main class="app salus-shell salus-narrow"><header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header>${portalSection(true,privateLinks)}${privateLinks ? renderButton({label:"Try test claim",href:"/inbox/claim-demo"}) : ""}</main>`;
 }
 
-function insurerOptions(privateLinks:boolean) {
-  const selected=read().insurer;
-  return `<div class="salus-insurers">${(["vhi","laya","irish-life-health"] as const).map(id=>{
-    const item=insurerPortal(id,privateLinks);
-    return `<div class="salus-provider"><span class="salus-provider-icon"><img src="/inbox/connector-icons/insurer.svg" alt="" width="21" height="21"></span><div><strong>${insurers[id].name}</strong><span data-insurer-selected="${id}"${selected===id?"":" hidden"}>Selected for claims</span></div><a class="${item.saved?"secondary":"primary"} flow-button" data-insurer-connect="${id}" href="${item.href.replace("&","&amp;")}"${item.external?' target="_blank" rel="noopener noreferrer"':""} aria-label="${item.saved?"Open saved session for":"Connect"} ${insurers[id].name}">${item.saved?"Open":"Connect"}</a></div>`;
-  }).join("")}<p id="insurer-status" class="meta" role="status"></p></div>`;
+function availableSetupStep(setup:ConnectionSettings["setup"],requested:string | null) {
+  const requestedStep=setupSteps.find(step=>step===requested);
+  if (setup.complete) return requestedStep ?? "sources";
+  const next=!setup.source ? "sources" : !setup.insurer ? "insurer" : "revenue";
+  return requestedStep && setupSteps.indexOf(requestedStep)<=setupSteps.indexOf(next) ? requestedStep : next;
 }
 
-function simpleConnections(onboarding:boolean,privateLinks:boolean) {
-  return `<main class="app salus-shell salus-narrow flow-connections" data-connection-flow>
-<header class="topbar">${salusBrand}${onboarding?'<a href="/inbox/connections?manage=1">Manage</a>':'<nav class="top-links"><a href="/inbox">Receipts</a><a href="/inbox/signout">Sign out</a></nav>'}</header>
-<div class="salus-intro"><h1 id="connections-heading">Connections</h1></div>
-<section class="detail flow-card salus-connection-card"><h2>Accounts and payments</h2>
-${connectorButtons(privateLinks,true,false)}
-<div class="flow-connection-status" id="onboarding"><span>Health insurer <strong id="setup-insurer">Required</strong></span><span>Appointment or payment source <strong id="setup-source">Required</strong></span></div>
-${onboarding?'<button class="primary" id="finish-setup" type="button" disabled hidden>Continue to inbox</button><p id="setup-status" role="status" class="meta"></p>':""}</section>
-<section class="detail flow-card salus-connection-card" id="insurer-connection"><h2>Health insurers</h2>${insurerOptions(privateLinks)}</section>
-<section class="detail flow-card salus-connection-card" id="wallet-connection" data-connection-panel hidden><h2>iPhone Shortcut</h2><p class="meta" id="wallet-status">Choose your card in Shortcuts, then verify the connection.</p>
-<ul class="flow-connector-list"><li>Choose your card</li><li>Use the Transaction trigger</li><li>Enable Valetodo notifications</li></ul>
-<button type="button" id="wallet-connect" class="primary">Set up iPhone Shortcut</button><div id="wallet-details" hidden><label>Authorization header<input id="wallet-token" type="text" readonly></label><p class="meta">Send a POST with JSON to <code>${publicOrigin}/inbox/api?action=signal</code>.</p><p class="meta">Use source <code>apple-wallet</code>, the merchant as <code>provider</code>, a unique <code>externalId</code>, the <code>occurredAt</code> timestamp and the optional <code>amount</code> in cents. Add <code>&amp;test=1</code> to verify the connection.</p></div>
-</section>
-<section class="detail flow-card salus-connection-card"><h2>Receipt reminders</h2>${renderButton({label:"Enable notifications",id:"push-enable",hidden:true})}<p id="push-status" role="status" class="meta"></p></section>
-${onboarding?renderButton({label:"Skip and load test setup",href:"/inbox/test-setup",className:"salus-test-link"}):""}
-${onboarding&&privateLinks?renderButton({label:"Try test claim",href:"/inbox/claim-demo",className:"salus-test-link"}):""}
-</main>`;
+function setupPage(requested:string | null,privateLinks:boolean) {
+  const settings=getConnections();
+  const step=availableSetupStep(settings.setup,requested);
+  const index=setupSteps.indexOf(step);
+  const back=index===0 ? settings.setup.complete ? '/inbox/notifications' : null : setupLink(setupSteps[index-1]);
+  const title={sources:"Connect Gmail and Calendar",insurer:"Add your health insurer",revenue:"Connect Revenue"}[step];
+  const ready=step==="sources" ? settings.setup.source : step==="insurer" ? settings.setup.insurer : settings.setup.revenue;
+  const label=step==="revenue" ? "Go to receipts" : "Continue";
+  const next=ready || settings.setup.complete
+    ? renderButton({label,variant:"primary",...(step==="revenue" ? {id:"finish-setup"} : {href:setupLink(setupSteps[index+1])})})
+    : `<button type="button" class="primary" disabled>${label}</button>`;
+  const content=step==="sources" ? setupSources(settings) : step==="insurer" ? setupInsurers(settings,privateLinks) : setupRevenue(settings,privateLinks);
+  return `<main class="app receipt-app">
+<header class="receipt-header">${salusBrand}${back ? `<a href="${back}">Back</a>` : ""}</header>
+<section class="receipt-panel">
+<p class="meta">Step ${index+1} of ${setupSteps.length}</p><h1>${title}</h1>
+${content}
+<footer class="receipt-actions">${next}</footer>
+<p class="meta" id="setup-status" role="status"></p>
+</section></main>`;
 }
 
-export function connectionsPage(admin: boolean, onboarding: boolean, manage=false) {
+type ConnectionSettings=ReturnType<typeof getConnections>;
+function setupSources(settings:ConnectionSettings) {
+  const names={gmail:"Gmail",calendar:"Google Calendar"} as const;
+  const rows=(["gmail","calendar"] as const).map(source=>{
+    const connection=settings.google[source];
+    const status=!connection.enabled ? "Temporarily unavailable" : connection.status==="connected" ? "Connected"
+      : connection.status==="reconnect" ? "Reconnect needed" : "";
+    const control=connection.enabled && connection.status!=="connected"
+      ? renderButton({label:(connection.status==="reconnect" ? "Reconnect " : "Connect ")+names[source],
+        href:"/inbox/google/start?source="+source,size:"md"}) : "";
+    return `<li class="setup-row"><img src="/inbox/connector-icons/${source}.svg" width="24" height="24" alt="">
+<strong>${names[source]}</strong>${control || `<span class="meta">${status}</span>`}</li>`;
+  }).join("");
+  return `<ul class="setup-rows">${rows}</ul>
+<p id="google-outcome" role="status" class="meta" hidden></p>
+${settings.setup.complete && Object.values(settings.google).some(connection=>connection.status==="connected")
+    ? '<button type="button" class="secondary" id="google-disconnect">Disconnect Gmail and Calendar</button>' : ""}
+<details class="receipt-options"><summary>Apple Wallet (optional)</summary>
+<p>Use an iPhone Shortcut to send payment alerts for your selected card.</p>
+<p id="wallet-status" class="meta" role="status">${settings.wallet?.verified ? "Connected" : ""}</p>
+<div class="receipt-actions">${renderButton({label:settings.wallet?"Replace Shortcut token":"Set up iPhone Shortcut",id:"wallet-connect"})}
+${renderButton({label:"Disconnect Apple Wallet",id:"wallet-disconnect",hidden:!settings.wallet})}</div>
+<div id="wallet-details" hidden>
+<label>Authorization header<input id="wallet-token" type="text" readonly></label>
+<p>In Shortcuts, add a Transaction automation and choose your card. Use Get Contents of URL to send a POST to <code>${publicOrigin}/inbox/api?action=signal</code>.</p>
+<p>Add the Authorization header above. Send <code>source</code> as <code>apple-wallet</code>, <code>provider</code> as the merchant, a unique <code>externalId</code> and an ISO 8601 <code>occurredAt</code>. The optional <code>amount</code> is in cents.</p>
+<p>Append <code>&amp;test=1</code> to try the Shortcut without creating a receipt reminder.</p>
+</div></details>`;
+}
+
+function setupInsurers(settings:ConnectionSettings,privateLinks:boolean) {
+  const providers=insurerIds.filter(id=>id!=="other").map(id=>{
+    const portal=insurerPortal(id,privateLinks);
+    const selected=settings.insurer===id;
+    const href=portal.href+(privateLinks ? "&setup=1" : "");
+    const label=portal.saved ? "Open" : privateLinks ? "Connect" : "Select";
+    return `<li class="setup-row"><img src="/inbox/connector-icons/insurer.svg" width="24" height="24" alt="">
+<span><strong>${insurers[id].name}</strong>${selected ? `<small class="meta">${privateLinks ? portal.saved ? "Session saved" : "Sign in and save your session" : "Selected"}</small>` : ""}</span>
+${renderButton({label,href,size:"md",variant:selected?"secondary":"primary","aria-label":label+" "+insurers[id].name,
+  ...{"data-insurer-connect":id,"data-select-only":privateLinks?"false":"true"}})}</li>`;
+  }).join("");
+  return `<ul class="setup-rows">${providers}</ul>
+${renderButton({label:settings.insurer==="other"?"Other or no insurer selected":"Other or no insurer",id:"select-other-insurer"})}
+<p id="insurer-status" class="meta" role="status"></p>`;
+}
+
+function setupRevenue(settings:ConnectionSettings,privateLinks:boolean) {
+  const control=privateLinks
+    ? renderButton({label:settings.revenueSaved?"Open myAccount":"Connect myAccount",href:"/inbox/private-browser?provider=revenue&open=1&setup=1"})
+    : renderButton({label:"Open myAccount",href:revenuePortal,target:"_blank",rel:"noopener noreferrer"});
+  return `<ul class="setup-rows"><li class="setup-row"><img src="${revenueIcon}" width="24" height="24" alt="">
+<strong>Revenue myAccount</strong>${control}</li></ul>
+<p class="meta">${settings.revenueSaved ? "Session saved." : privateLinks ?
+    "Sign in to myAccount, then choose Save and close." : "You can open myAccount directly."}</p>`;
+}
+
+export function connectionsPage(admin: boolean, onboarding: boolean, requested: string | null, manage=false) {
   const privateLinks=browserAvailable(accountId());
-  if (!manage) return simpleConnections(onboarding,privateLinks);
+  if (!manage || !admin || onboarding) return setupPage(requested,privateLinks);
   return `<main class="app salus-shell"><header class="topbar">${salusBrand}<nav class="top-links">${onboarding ? "" : '<a href="/inbox">Inbox</a>'}<a href="#provider-portals">Provider portals</a><a href="/inbox/privacy">Privacy</a><a href="/inbox/signout">Sign out</a></nav></header>
 <section class="intro"><h1>${onboarding ? "Set up connections" : "Connections"}</h1></section>
 ${connectorButtons(privateLinks)}

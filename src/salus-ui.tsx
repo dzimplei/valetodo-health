@@ -10,3 +10,14 @@ export function SalusTheme({ children }: {children:ReactNode}) {
 export function SalusBrand() {
   return <a className="brand" href="/inbox"><span className="mark" aria-hidden="true"><Heart size={16} fill="currentColor"/></span>Salus</a>;
 }
+
+export function SalusNavigation({active}:{active:"receipts"|"notifications"|"history"}) {
+  const tabs=[["receipts","/inbox","Receipts"],["notifications","/inbox/notifications","Notifications"],
+    ["history","/inbox/history","History"]] as const;
+  return <header className="receipt-header">
+    <SalusBrand/>
+    <nav className="receipt-navigation" aria-label="Main navigation">
+      {tabs.map(([key,href,label])=><a key={key} href={href} aria-current={key===active?"page":undefined}>{label}</a>)}
+    </nav>
+  </header>;
+}

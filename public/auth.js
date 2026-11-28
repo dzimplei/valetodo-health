@@ -13,6 +13,7 @@ function rememberChallenge(value) {
 let challenge;
 try { challenge = sessionStorage.getItem(pendingCode) || undefined; } catch { /* storage is optional */ }
 let consent;
+let afterConsent;
 const heading=document.querySelector("#signin-heading");
 const googleButton=document.querySelector("#google-signin");
 
@@ -53,6 +54,8 @@ function finishSignIn(result) {
     location.replace("/inbox/claim-demo");
   } else if (destination === "provider" && ["vhi","laya","irish-life-health","revenue"].includes(query.get("provider"))) {
     location.replace("/inbox/private-browser?"+new URLSearchParams({provider:query.get("provider"),open:"1"}));
+  } else if (destination === "notifications" || destination === "history") {
+    location.replace(result.onboarding ? "/inbox/connections?next="+destination : "/inbox/"+destination);
   } else if (result.onboarding || destination === "connections") {
     location.replace("/inbox/connections");
   } else if (destination === "portals") {
@@ -65,6 +68,12 @@ function finishSignIn(result) {
 const verify = consent => submit("verify", {challenge,code:codeForm.elements.code.value,consent});
 const openPrivacy = bindPrivacyDialog(async version => {
   consent=version;
+  if (afterConsent) {
+    const action=afterConsent;
+    afterConsent=undefined;
+    await action();
+    return;
+  }
   if (!challenge || !codeForm.elements.code.checkValidity()) {
     (challenge ? codeForm.elements.code : emailForm.elements.email).focus();
     status.textContent="";
@@ -74,21 +83,27 @@ const openPrivacy = bindPrivacyDialog(async version => {
   if (result.consentRequired) throw new Error("The privacy notice changed. Reload and request a new code.");
   finishSignIn(result);
 }, () => {
+  afterConsent=undefined;
   status.textContent = "Review and accept the privacy notice to continue.";
 });
+function withConsent(action) {
+  if (consent) void action();
+  else {
+    afterConsent=action;
+    openPrivacy(true);
+  }
+}
 
 document.querySelector("#privacy-review").addEventListener("click", event => {
   event.preventDefault();
   openPrivacy(!consent);
 });
 if (challenge) showCode();
-openPrivacy(true);
 if (new URLSearchParams(location.search).get("google")==="signin-error") {
   status.textContent="Google sign-in didn’t complete. Try again or use an email code.";
 }
 
-googleButton?.addEventListener("click", async () => {
-  if (!consent) { openPrivacy(true); return; }
+async function googleSignIn() {
   googleButton.disabled=true;
   status.textContent="";
   try {
@@ -99,11 +114,10 @@ googleButton?.addEventListener("click", async () => {
     status.textContent=error.message;
     googleButton.disabled=false;
   }
-});
+}
+googleButton?.addEventListener("click", () => withConsent(googleSignIn));
 
-emailForm.addEventListener("submit", async event => {
-  event.preventDefault();
-  if (!consent) { openPrivacy(true); return; }
+async function requestCode() {
   const button = emailForm.querySelector("button");
   button.disabled = true;
   status.textContent = "";
@@ -119,6 +133,10 @@ emailForm.addEventListener("submit", async event => {
   } finally {
     button.disabled = false;
   }
+}
+emailForm.addEventListener("submit", event => {
+  event.preventDefault();
+  withConsent(requestCode);
 });
 
 codeForm.addEventListener("submit", async event => {

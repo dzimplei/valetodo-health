@@ -19,7 +19,7 @@ export const clearGoogleSignIn=cookieName+"="+cookieFlags+"; Max-Age=0";
 export function startGoogleSignIn(consent:unknown,next:unknown) {
   if (!googleSignInReady || consent !== privacyVersion) return null;
   const state=secret(), nonce=secret(), verifier=secret();
-  const afterSignIn=next==="claim-demo" ? next : undefined;
+  const afterSignIn=next==="claim-demo" || next==="history" || next==="notifications" ? next : undefined;
   const payload=Buffer.from(JSON.stringify({state,nonce,verifier,expires:Date.now()+600_000,consent,afterSignIn})).toString("base64url");
   const parameters=new URLSearchParams({client_id:client!, redirect_uri:callback,response_type:"code",
     scope:"openid email",state,nonce,code_challenge:createHash("sha256").update(verifier).digest("base64url"),
@@ -57,5 +57,5 @@ export async function finishGoogleSignIn(request:Request) {
   const domain=email.split("@")[1];
   if (domain!=="gmail.com" && domain!==identity.hd) return null;
   const account=signInWithGoogle(identity.sub,email,consent);
-  return account ? {account,claimDemo:afterSignIn==="claim-demo"} : null;
+  return account ? {account,afterSignIn:afterSignIn==="claim-demo" || afterSignIn==="history" || afterSignIn==="notifications" ? afterSignIn : undefined} : null;
 }

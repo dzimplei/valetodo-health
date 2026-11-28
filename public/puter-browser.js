@@ -82,7 +82,7 @@ bind(save,async()=>{
     });
     await request("save",{ticket:activeTicket,cookies});
     clear();
-    location.assign("/inbox/connections");
+    location.assign(root.dataset.return || "/inbox/connections");
   } finally {clearTimeout(expiry);snapshot=undefined;close.disabled=false;}
 });
 bind(close,async()=>{

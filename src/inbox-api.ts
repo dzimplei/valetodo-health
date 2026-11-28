@@ -100,7 +100,10 @@ async function readInbox(request: Request) {
     }});
   }
   const [visits, files, signals] = await db().batch([
-    db().prepare("SELECT id, provider, occurred_at, amount, status, reference, insurer, reimbursed, pending_amount, reason, tax_year, tax_eligible, updated_at, seen_at FROM visits WHERE owner = ? ORDER BY updated_at DESC").bind(user),
+    db().prepare(`SELECT v.id,v.provider,v.occurred_at,v.amount,v.status,v.reference,v.insurer,v.reimbursed,
+      v.pending_amount,v.reason,v.tax_year,v.tax_eligible,v.updated_at,v.seen_at,r.state AS revenue_state
+      FROM visits v LEFT JOIN revenue_runs r ON r.visit_id=v.id WHERE v.owner=?
+      ORDER BY v.updated_at DESC,v.id DESC`).bind(user),
     db().prepare("SELECT a.* FROM attachments a JOIN visits v ON v.id = a.visit_id WHERE v.owner = ? ORDER BY a.uploaded_at DESC").bind(user),
     db().prepare("SELECT e.visit_id, e.source FROM events e JOIN visits v ON v.id = e.visit_id WHERE v.owner = ? GROUP BY e.visit_id, e.source").bind(user),
   ]);

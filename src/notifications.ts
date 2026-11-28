@@ -29,6 +29,11 @@ function subscription(value:unknown) {
   return allowed && endpoint.protocol==="https:" && !endpoint.username && !endpoint.password && !endpoint.port && !endpoint.hash ? parsed.data : null;
 }
 export const pushStatus=()=>({key:keys.publicKey,devices:env.DB.prepare("SELECT COUNT(*) AS count FROM push_devices").bind().first<{count:number}>()?.count ?? 0});
+const endpointHash=(endpoint:unknown)=>typeof endpoint==="string" && endpoint.length<=1500 ? digest(endpoint) : null;
+export function hasPushDevice(endpoint:unknown) {
+  const hash=endpointHash(endpoint);
+  return Boolean(hash && env.DB.prepare("SELECT 1 FROM push_devices WHERE endpoint_hash=?").bind(hash).first());
+}
 export function setPushDevice(value:unknown) {
   const device=subscription(value);
   if (!device) return false;
@@ -39,8 +44,9 @@ export function setPushDevice(value:unknown) {
   return true;
 }
 export function removePushDevice(endpoint:unknown) {
-  if (typeof endpoint !== "string" || endpoint.length>1500) return false;
-  removeStored(digest(endpoint));
+  const hash=endpointHash(endpoint);
+  if (!hash) return false;
+  removeStored(hash);
   return true;
 }
 function removeStored(hash:string) {
@@ -64,9 +70,20 @@ async function send(device:ReturnType<typeof devices>[number], id?:string) {
     return false;
   }
 }
-export async function testNotification() {
-  const result=await Promise.all(devices().map(device=>send(device)));
+export async function testNotification(endpoint?:unknown) {
+  const hash=endpointHash(endpoint);
+  const targets=endpoint===undefined ? devices() : devices().filter(device=>device.endpoint_hash===hash);
+  const result=await Promise.all(targets.map(device=>send(device)));
   return result.some(Boolean);
+}
+
+export function receiptReminders() {
+  return env.DB.prepare(`SELECT v.id,v.provider,v.occurred_at,v.status,n.delivered_at,n.attempts
+    FROM notices n JOIN visits v ON v.id=n.visit_id
+    WHERE v.owner='owner' AND v.status!='dismissed'
+    ORDER BY v.occurred_at DESC,v.id DESC LIMIT 30`).bind().all<{
+      id:string;provider:string;occurred_at:string;status:string;delivered_at:number|null;attempts:number;
+    }>().results;
 }
 export async function processNotices() {
   if (!devices().length) return;

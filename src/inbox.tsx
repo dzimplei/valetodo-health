@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Text";
-import { SalusBrand } from "./salus-ui";
+import { SalusNavigation } from "./salus-ui";
 import type { Insurer } from "./insurers";
 import type { CopilotTrace } from "./copilot-session";
 
@@ -15,6 +15,7 @@ export type Visit = {
   insurer: Insurer | null;
   reimbursed: number | null;
   tax_eligible: number | null;
+  revenue_state: "running" | "saving" | "saved" | "sign_in" | "review" | "unknown" | "unavailable" | null;
 };
 export type Attachment = { id: string; visit_id: string; name: string; mime: string };
 export type InboxData = {
@@ -63,14 +64,21 @@ export async function request<T = unknown>(path = "", body?: object): Promise<T>
   return data as T;
 }
 
-export function ReceiptHeader({back = false}: {back?:boolean}) {
-  return <header className="receipt-header">
-    <SalusBrand/>
-    <a href={back ? "/inbox" : "/inbox/connections"}>{back ? "Receipts" : "Connections"}</a>
-  </header>;
+function taxStatus(visit:Visit) {
+  switch(visit.revenue_state) {
+    case "saved": return "Receipt added to Revenue";
+    case "running":
+    case "saving": return "Sending to Revenue";
+    case "sign_in":
+    case "review":
+    case "unknown":
+    case "unavailable": return "Check Revenue";
+  }
+  const balance=unreimbursed(visit);
+  return balance===null ? null : balance>0 ? "Ready for tax review" : "No remaining expense";
 }
 
-export default function Inbox() {
+export default function History() {
   const [data, setData] = useState<InboxData>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -83,7 +91,7 @@ export default function Inbox() {
           setError("");
         }
       } catch (problem) {
-        if (active) setError(problem instanceof Error ? problem.message : "Could not load receipts.");
+        if (active) setError(problem instanceof Error ? problem.message : "Could not load history.");
       }
     }
     void load();
@@ -92,20 +100,22 @@ export default function Inbox() {
   }, []);
   const receipts = data?.visits.filter(visit => visit.status !== "dismissed") ?? [];
   return <main className="app receipt-app">
-    <ReceiptHeader/>
+    <SalusNavigation active="history"/>
     <header className="receipt-heading">
-      <Heading level={1}>Receipts</Heading>
-      <Button label="Add receipt" variant="primary" size="lg" href="/inbox/receipt"/>
+      <Heading level={1}>History</Heading>
+      <Button label="Add receipt" variant="primary" size="lg" href="/inbox"/>
     </header>
     {error && <p className="error" role="alert">{error}</p>}
-    {!data && !error && <p className="meta" role="status">Loading receipts…</p>}
-    {data && receipts.length === 0 && <p className="meta">No receipts yet.</p>}
+    {!data && !error && <p className="meta" role="status">Loading history…</p>}
+    {data && receipts.length === 0 && <p className="meta">No receipt history yet.</p>}
     {receipts.length > 0 && <ul className="receipt-list">
       {receipts.map(visit => {
         const file = data?.files.find(item => item.visit_id === visit.id);
         const state = data?.claims?.runs.find(run => run.visit_id === visit.id)?.state;
+        const tax=taxStatus(visit);
         return <li key={visit.id}><a href={`/inbox/${file ? "claim" : "receipt"}?visit=${visit.id}`}>
-          <span><strong>{visit.provider}</strong><span className="meta">{date.format(new Date(visit.occurred_at))} · {insuranceStatus(visit, state)}</span></span>
+          <span><strong>{visit.provider}</strong><small className="meta">{date.format(new Date(visit.occurred_at))} · {insuranceStatus(visit, state)}</small>
+            {tax && <small className="meta">{tax}</small>}</span>
           {visit.amount !== null && <strong>{money(visit.amount)}</strong>}
         </a></li>;
       })}

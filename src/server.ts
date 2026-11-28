@@ -8,7 +8,8 @@ import { connectionsPage, getConnections, saveInsurer, setWallet, disconnectWall
 import { withTenant } from "./storage";
 import { processAppointments } from "./appointments";
 import { disconnectGoogle, googleCallback, googleStart, isSource, processGoogle } from "./google";
-import { processNotices, removePushDevice, setPushDevice, testNotification } from "./notifications";
+import { hasPushDevice, processNotices, removePushDevice, setPushDevice, testNotification } from "./notifications";
+import { notificationsPage } from "./notifications-page";
 import { emailSignInReady, requestEmailCode } from "./resend";
 import { privacyDemoPage, privacyDialog, privacyPage } from "./privacy";
 import { browserAvailable, browserCommand, browserFrame, browserStream, expireProviderSessions, isBrowserProvider, isTestBrowser, privateBrowserPage, puterBrowserPage } from "./provider-browser";
@@ -39,6 +40,7 @@ const assets = new Map([
   ["/claim-demo.js", "application/javascript; charset=utf-8"],
   ["/signout.js", "application/javascript; charset=utf-8"],
   ["/connections.js", "application/javascript; charset=utf-8"],
+  ["/notifications-page.js", "application/javascript; charset=utf-8"],
   ["/favicon.svg", "image/svg+xml"],
   ["/connector-icons/gmail.svg", "image/svg+xml"],
   ["/connector-icons/google.png", "image/png"],
@@ -233,8 +235,11 @@ const server = createServer(async (req, res) => {
     if (path==="/signin/google/callback" && req.method==="GET") {
       const login=await finishGoogleSignIn(request).catch(()=>null);
       const account=login?.account;
-      const next=login?.claimDemo ? "/inbox/claim-demo" :
-        account ? withTenant(account.id,setupComplete) ? "/inbox" : "/inbox/connections" : "/inbox/setup?google=signin-error";
+      const destination=login?.afterSignIn;
+      const next=destination==="claim-demo" ? "/inbox/claim-demo" : account
+        ? withTenant(account.id,setupComplete) ? destination ? "/inbox/"+destination : "/inbox"
+          : "/inbox/connections"+(destination ? "?next="+destination : "")
+        : "/inbox/setup?google=signin-error";
       res.writeHead(303,{...security,Location:next,"Set-Cookie":account ? [clearGoogleSignIn,sessionCookie(account)] : clearGoogleSignIn});
       return res.end();
     }
@@ -378,11 +383,12 @@ ${renderButton({label:"Run test claim",variant:"primary",type:"submit"})}</form>
           const taxVisit=url.searchParams.get("taxVisit") ?? "";
           const usePuter=puterOrigin();
           const engine=url.searchParams.get("engine");
+          const setup=url.searchParams.get("setup")==="1";
           if (usePuter && !attachment && !taxVisit && engine!=="chromium" && (provider!=="irish-life-health" || engine==="puter")) {
-            return send(res,200,html(puterBrowserPage(provider,usePuter),'<script type="module" src="/inbox/puter-browser.js"></script>'),
+            return send(res,200,html(puterBrowserPage(provider,usePuter,setup),'<script type="module" src="/inbox/puter-browser.js"></script>'),
               "text/html; charset=utf-8",{"Content-Security-Policy":security["Content-Security-Policy"]+"; frame-src "+usePuter});
           }
-          return send(res,200,html(privateBrowserPage(provider,attachment,provider==="revenue" && uuid.test(taxVisit) ? taxVisit : undefined,url.searchParams.get("manage")==="1"),'<script type="module" src="/inbox/private-browser.js"></script>'),
+          return send(res,200,html(privateBrowserPage(provider,attachment,provider==="revenue" && uuid.test(taxVisit) ? taxVisit : undefined,url.searchParams.get("manage")==="1",setup),'<script type="module" src="/inbox/private-browser.js"></script>'),
             "text/html; charset=utf-8",{"Content-Security-Policy":policy});
         }
         if (path==="/private-browser/stream") {
@@ -423,15 +429,16 @@ ${renderButton({label:"Run test claim",variant:"primary",type:"submit"})}</form>
         const bad=(error:string)=>json(res,400,{error});
         switch (data?.type) {
           case "insurer": return saveInsurer(data.insurer) ? ok() : bad("Choose an insurer.");
-          case "finish-setup": return finishSetup() ? ok() : bad("Choose an insurer and connect a source before continuing.");
+          case "finish-setup": return finishSetup() ? ok() : bad("Finish connecting your sources, insurer and Revenue first.");
           case "apple-wallet": return json(res,200,{token:setWallet()});
           case "disconnect-wallet": disconnectWallet(); return ok();
           case "disconnect-google": await disconnectGoogle(); return ok();
           case "push-subscribe": return setPushDevice(data.subscription) ? ok() : bad("Invalid subscription, or this browser belongs to another Valetodo account.");
+          case "push-device": return json(res,200,{enabled:hasPushDevice(data.endpoint)});
           case "push-unsubscribe": return removePushDevice(data.endpoint) ? ok() : bad("Invalid subscription.");
           case "push-test":
             if (!allowAttempt(req)) return json(res,429,{error:"Try again later."});
-            return await testNotification() ? ok() : bad("Enable notifications on a device first, or check the device subscription.");
+            return await testNotification(data.endpoint) ? ok() : bad("Enable notifications on a device first, or check the device subscription.");
           case "invite": {
             if (!account.admin) return json(res,403,{error:"An administrator must invite new users."});
             return createInvite(data.email) ? ok() : bad("Use an email that does not already have an account.");
@@ -452,18 +459,27 @@ ${renderButton({label:"Run test claim",variant:"primary",type:"submit"})}</form>
       if (!account) return send(res,401,"Sign in to Valetodo, then start the Google connection again.");
       const source=path.split("/")[3];
       const success=isSource(source) && await withTenant(account.id,()=>googleCallback(source,url.searchParams)).catch(()=>false);
-      res.writeHead(303,{...security,Location:"/inbox/connections?google="+(success?"connected":"error")}); return res.end();
+      res.writeHead(303,{...security,Location:"/inbox/connections?step=sources&google="+(success?"connected":"error")}); return res.end();
     }
     if (req.method === "GET" || req.method === "HEAD") {
       const loggedIn = Boolean(account);
       if (path === "/privacy") return send(res,200,html(privacyPage()),"text/html; charset=utf-8");
       if (path === "/privacy-demo") return send(res,200,html(privacyDemoPage(),'<script type="module" src="/inbox/privacy-demo.js"></script>'),"text/html; charset=utf-8");
+      if (path === "/history" || path === "/notifications") {
+        const next=path.slice(1);
+        if (!account || !withTenant(account.id,setupComplete)) {
+          return send(res,303,"","text/plain",{Location:(account ? "/inbox/connections" : "/inbox")+"?next="+next});
+        }
+        return path === "/notifications"
+          ? withTenant(account.id,()=>send(res,200,html(notificationsPage(),'<script type="module" src="/inbox/notifications-page.js"></script>'),"text/html; charset=utf-8"))
+          : send(res,200,html('<div id="root"></div>','<script type="module" src="/inbox/app.js"></script>'),"text/html; charset=utf-8");
+      }
       if (path === "/connections") {
         if (!loggedIn) {
           res.writeHead(303, { ...security, Location: "/inbox?next=connections" });
           return res.end();
         }
-        return withTenant(account.id,()=>send(res,200,html(connectionsPage(Boolean(account.admin),!setupComplete(), url.searchParams.get("manage")==="1"),
+        return withTenant(account.id,()=>send(res,200,html(connectionsPage(Boolean(account.admin),!setupComplete(),url.searchParams.get("step"),url.searchParams.get("manage")==="1"),
           '<script type="module" src="/inbox/connections.js"></script>'),"text/html; charset=utf-8"));
       }
       if (["/receipt","/claim","/tax-claim"].includes(path)) {

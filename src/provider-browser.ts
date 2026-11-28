@@ -167,14 +167,17 @@ export async function browserCommand(provider:Provider, data:Record<string,unkno
     return {status:400};
   } finally { inProgress.delete(account); }
 }
-export function privateBrowserPage(provider:Provider, attachment?:{visit:string;receipt:string}, taxVisit?:string, manage=false) {
+const providerSetupPath=(provider:Provider)=>"/inbox/connections?step="+(provider==="revenue"?"revenue":"insurer");
+
+export function privateBrowserPage(provider:Provider, attachment?:{visit:string;receipt:string}, taxVisit?:string, manage=false, setup=false) {
   const name=provider==="revenue" ? "Revenue myAccount" : insurers[provider].name;
   const official=provider==="revenue" ? revenuePortal.replace("&","&amp;") : insurers[provider].portal;
   const saved=Boolean(savedState(provider));
-  const back=attachment?"/inbox/claim?visit="+attachment.visit:taxVisit?"/inbox/tax-claim?visit="+taxVisit:"/inbox/connections";
+  const back=attachment?"/inbox/claim?visit="+attachment.visit:taxVisit?"/inbox/tax-claim?visit="+taxVisit:
+    setup?providerSetupPath(provider):"/inbox/connections";
   const afterSave=attachment ? back+"&amp;resume=1" : back;
   return `<main class="app private-browser app-flow salus-shell" id="private-browser" data-browser-engine="chromium" data-provider="${provider}" data-return="${afterSave}"${attachment ? ` data-visit="${attachment.visit}" data-receipt="${attachment.receipt}"` : ""}>
-<header class="topbar">${salusBrand}<a id="private-return" href="${back}">${attachment||taxVisit?"Back to review":"Connections"}</a></header>
+<header class="topbar">${salusBrand}<a id="private-return" href="${back}">${attachment||taxVisit?"Back to review":setup?"Back to setup":"Connections"}</a></header>
 <div class="flow-columns portal-columns">
   <section id="private-view" class="flow-portal" hidden aria-label="Remote provider browser"><header><p id="private-host"></p><span>Chromium</span></header>
   <div class="private-frame" id="private-frame" tabindex="0" aria-label="Interact with the remote browser"><img id="private-image" alt="Your private provider browser" width="1280" height="800" draggable="false"><textarea id="private-keyboard" aria-label="Type into the selected provider field" autocomplete="off" autocapitalize="off" spellcheck="false" rows="1"></textarea></div></section>
@@ -188,18 +191,19 @@ export function privateBrowserPage(provider:Provider, attachment?:{visit:string;
 </main>`;
 }
 
-export function puterBrowserPage(provider:Provider,origin:string) {
+export function puterBrowserPage(provider:Provider,origin:string,setup=false) {
   const name=provider==="revenue" ? "Revenue myAccount" : insurers[provider].name;
   const saved=hasSavedProviderSession(provider);
-  return `<main class="app app-flow salus-shell puter-page" id="puter-browser" data-browser-engine="puter" data-provider="${provider}" data-shell="${origin}">
-<header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header>
+  const back=setup?providerSetupPath(provider):"/inbox/connections";
+  return `<main class="app app-flow salus-shell puter-page" id="puter-browser" data-browser-engine="puter" data-provider="${provider}" data-shell="${origin}" data-return="${back}">
+<header class="topbar">${salusBrand}<a href="${back}">${setup?"Back to setup":"Connections"}</a></header>
 <div class="flow-columns portal-columns">
   <section class="flow-portal puter-view" id="puter-view" hidden aria-label="Provider sign-in page"><div id="puter-frame"></div></section>
   <aside class="detail flow-card portal-actions"><h1>${name}</h1><p class="meta">Sign in and choose Save and close. Salus can use the saved session to continue on your behalf.</p>
   <div class="actions">${renderButton({variant:"primary",id:"puter-open",label:saved?"Open saved session":"Open provider sign-in"})}
   ${renderButton({variant:"primary",id:"puter-save",label:"Save and close",hidden:true})}${renderButton({id:"puter-close",label:"Close without saving",hidden:true})}</div>
   <p role="status" id="puter-status" class="meta"></p>
-  <a class="flow-text-button" href="/inbox/private-browser?provider=${provider}&amp;engine=chromium&amp;manage=1">Try another sign-in method</a>
+  <a class="flow-text-button" href="/inbox/private-browser?provider=${provider}&amp;engine=chromium&amp;manage=1${setup?"&amp;setup=1":""}">Try another sign-in method</a>
   <p class="meta puter-source"><a href="${origin}/source.tar.gz">Browser.js source</a></p>
   </aside>
 </div></main>`;
