@@ -191,12 +191,12 @@ export function puterBrowserPage(provider:Provider,origin:string) {
   return `<main class="app app-flow salus-shell puter-page" id="puter-browser" data-browser-engine="puter" data-provider="${provider}" data-shell="${origin}">
 <header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header>
 <div class="flow-columns portal-columns">
-  <section class="flow-portal puter-view" id="puter-view" hidden aria-label="Provider sign-in browser"><header>Puter Browser.js</header><div id="puter-frame"></div></section>
-  <aside class="detail flow-card portal-actions"><h1>${name}</h1><p class="meta">Sign in to your provider, then choose Save and close.</p>
+  <section class="flow-portal puter-view" id="puter-view" hidden aria-label="Provider sign-in page"><div id="puter-frame"></div></section>
+  <aside class="detail flow-card portal-actions"><h1>${name}</h1><p class="meta">Sign in and choose Save and close. Salus can use the saved session to continue on your behalf.</p>
   <div class="actions"><button type="button" class="primary" id="puter-open">${saved?"Open saved session":"Open provider sign-in"}</button>
   <button type="button" class="primary" id="puter-save" hidden>Save and close</button><button type="button" class="secondary" id="puter-close" hidden>Close without saving</button></div>
   <p role="status" id="puter-status" class="meta"></p>
-  <a class="flow-text-button" href="/inbox/private-browser?provider=${provider}&amp;engine=chromium&amp;manage=1">Open in Chromium</a>
+  <a class="flow-text-button" href="/inbox/private-browser?provider=${provider}&amp;engine=chromium&amp;manage=1">Try another sign-in method</a>
   <p class="meta puter-source"><a href="${origin}/source.tar.gz">Browser.js source</a></p>
   </aside>
 </div></main>`;

@@ -40,7 +40,7 @@ Install the packaged directory at `/srv/valetodo-health/puter` or set `VALETODO_
 
 Deploy `puter-browser/wrangler.toml` in the Cloudflare account for `dzimplei.com`. The routes require proxied DNS for the shell and one-level generated sandbox hostnames. They serve static assets only. The authenticated WebSocket relay connects directly to Salus. Browser sessions use distinct sandbox hostnames, and **Save and close** keeps allowed provider cookies encrypted with the Salus account for use by the claim runner.
 
-With `VALETODO_PUTER_ENABLED=0`, verify the deployed shell over HTTPS and check its CSP for the configured Salus origin. Set `VALETODO_PUTER_ENABLED=1` once the public routes are reachable and confirm the **Puter Browser.js** label from a signed-in Salus account. Vhi, Laya and Revenue use Puter for sign-in. Irish Life Health opens in Chromium while its login compatibility is unresolved. Receipt uploads and tax-return review continue in Chromium.
+With `VALETODO_PUTER_ENABLED=0`, verify the deployed shell over HTTPS and check its CSP for the configured Salus origin. Set `VALETODO_PUTER_ENABLED=1` once the public routes are reachable and confirm that a signed-in Salus account sees the provider page directly. Vhi, Laya and Revenue use Puter for sign-in. Irish Life Health opens in Chromium while its login compatibility is unresolved. Receipt uploads and tax-return review continue in Chromium.
 
 ## Claim runner
 

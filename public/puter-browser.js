@@ -53,7 +53,7 @@ function bind(button,handler) {
   });
 }
 bind(open,async()=>{
-  status.textContent="Opening the provider browser…";
+  status.textContent="Opening the provider sign-in page…";
   const result=await request("open");
   ticket=result.ticket;
   config=result.config;
@@ -65,7 +65,7 @@ bind(open,async()=>{
   view.hidden=false;
   open.hidden=true;
   close.hidden=false;
-  bootTimer=setTimeout(()=>{status.textContent="The browser is taking longer than expected. You can reopen it or use Chromium below.";},18000);
+  bootTimer=setTimeout(()=>{status.textContent="The sign-in page is taking longer than expected. You can reopen it or try another sign-in method.";},18000);
 });
 bind(save,async()=>{
   if (!frame || !ticket) return;

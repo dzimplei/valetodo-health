@@ -15,6 +15,19 @@ def replace(path, old, new):
 
 
 (src / 'salus.ts').write_bytes(Path(__file__).with_name('integration.ts').read_bytes())
+app = src / 'App.tsx'
+replace(app, '\t\t\tchildren: any;', '\t\t\tchildren: any;\n\t\t\tportalOnly?: boolean;')
+replace(app, '\treturn (\n\t\t<div\n\t\t\tid="app"', '''	if (this.portalOnly) {
+		return <div id="app"><div id="main">{this.children}</div></div>;
+	}
+
+	return (
+		<div
+			id="app"''')
+replace(app, 'let built = <App>{shell}</App>;', 'let built = <App portalOnly>{shell}</App>;')
+shell = src / 'components/Shell.tsx'
+replace(shell, 'role="tabpanel"\n\t\t\t\taria-labelledby={"tab-label-" + tab.id}',
+        'role="region"\n\t\t\t\taria-label={use(tab.title)}')
 index = src / 'index.ts'
 replace(index, 'import { mount } from "./App.tsx";', 'import { mount } from "./App.tsx";\nimport { portal, registerPortalSession, restrictCookieDomains } from "./salus";')
 replace(index, 'setWispUrl(import.meta.env.VITE_WISP_URL);', 'await setWispUrl(portal.relay);')

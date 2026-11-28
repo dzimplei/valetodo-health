@@ -43,6 +43,7 @@ def package(build, output, app_origin, sandbox_origin):
         subprocess.run(["tar", "xf", "upstream.tar"], cwd=source, check=True)
         (source / "upstream.tar").unlink()
         for path in (
+            "packages/chrome/src/App.tsx", "packages/chrome/src/components/Shell.tsx",
             "packages/chrome/src/index.ts", "packages/chrome/src/salus.ts",
             "packages/chrome/src/services/KVWrapper.ts", "packages/chrome/src/services/TabsService.ts",
             "packages/chrome/src/proxy/index.ts", "packages/chrome/src/proxy/Controller.ts",
