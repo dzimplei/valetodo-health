@@ -337,6 +337,16 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh;background:#e7e5e4}
 .puter-page .flow-text-button{display:inline-block;margin-top:.5rem;font-size:.85rem}
 
 .receipt-app{width:100%;max-width:760px;padding:0 clamp(16px,4vw,32px) 48px}
+.receipt-app.claim-demo{max-width:none;padding-inline:clamp(16px,3vw,56px)}
+.claim-demo-layout{display:grid;gap:16px;min-width:0;align-items:start}
+.claim-demo-layout>.receipt-panel{min-width:0;margin:0}
+.claim-demo .receipt-panel .form{max-width:none}
+.claim-demo-viewer[hidden],.claim-demo-cursor[hidden]{display:none}
+.claim-demo-viewer figcaption{font-weight:650}
+.claim-demo-screen{position:relative;min-width:0}
+.claim-demo-cursor{position:absolute;pointer-events:none;border:2px solid #0d5c49;background:#fff8;border-radius:50%;
+  width:20px;height:20px;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #fff9;transition:left 90ms linear,top 90ms linear}
+@media(min-width:900px){.claim-demo-layout:has(.claim-demo-viewer:not([hidden])){grid-template-columns:minmax(320px,2fr) minmax(0,5fr)}}
 .receipt-header,.receipt-heading,.receipt-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .receipt-header{min-height:70px;border-bottom:1px solid var(--line);margin-bottom:24px}
 .receipt-header>a:not(.brand){font-size:.875rem}

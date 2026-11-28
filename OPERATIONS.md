@@ -48,7 +48,7 @@ Install the sources from `copilot-worker/` at `/srv/salus-copilot`. Install the 
 
 The supervisor starts a separate systemd Linux identity for each active account. The agent uses the receipt skill and the account's private browser. PNG, JPEG and WebP images can be sent to the model. Browser.js provider sign-ins continue in headless Chromium using the encrypted account-scoped session.
 
-Guests can run the built-in sample receipt at `/inbox/claim-demo`. The page streams the sample insurer confirmation, then runs the Revenue sandbox with the unreimbursed expense. The server uses a fresh sandbox per guest run, keeps guest results out of account storage and allows one concurrent guest claim. The deployment limits public usage to 20 runs every 24 hours while the service is running. Guests see confirmed sample references and the Codex session ID for the insurer step.
+Guests can run the built-in sample receipt at `/inbox/claim-demo`. The page streams the sample insurer and Revenue browser tabs as the agent works, including for signed-in users who upload a test receipt. The server uses a fresh sandbox per guest run, keeps guest results out of account storage and allows one concurrent guest claim. The deployment limits public usage to 20 runs every 24 hours while the service is running. The page shows confirmed sample references and the Codex session ID for the insurer step.
 
 For a real visit, the browser fills approved values and transfers the original receipt into the insurer's upload field. Resolve an uncertain submission in the insurer portal before retrying. After an approved Revenue receipt upload, the account holder reviews and signs the return in myAccount. Install `/usr/bin/convert` for oversized receipt images.
 

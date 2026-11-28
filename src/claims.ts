@@ -223,7 +223,7 @@ function sampleReceipt() {
 }
 
 export const demoAvailable=()=>browserAvailable(accountId()) && claimProviderReady();
-export async function runClaimDemo(upload?:ReceiptFile|null) {
+export async function runClaimDemo(upload?:ReceiptFile|null,onOpen?:()=>()=>void) {
   const demo="demo";
   const receipt=upload ?? sampleReceipt();
   const extracted=upload ? await readReceiptWithAgent(upload) : null;
@@ -282,5 +282,5 @@ export async function runClaimDemo(upload?:ReceiptFile|null) {
     const frame=await browserFrame(demo).catch(()=>null);
     const preview=frame?.image && frame.type ? {type:frame.type,image:frame.image.toString("base64")} : undefined;
     return {reference,paid,settlement,unreimbursed:paid-settlement,preview,values,receipt,copilot:run?.session};
-  });
+  },onOpen);
 }

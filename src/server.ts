@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 import { normalizeEmail, verifyEmailCode, signedIn, sessionCookie, signOut, createInvite, listAccounts } from "./auth";
 import { GET as inboxGet, POST as inboxPost } from "./inbox-api";
 import { connectionsPage, getConnections, saveInsurer, setWallet, disconnectWallet, finishSetup, setupComplete, portalsPage } from "./connections";
@@ -84,6 +85,31 @@ function send(res: ServerResponse, status: number, body: string | Buffer, type =
 
 function json(res: ServerResponse, status: number, body: object, headers: Record<string, string> = {}) {
   send(res, status, JSON.stringify(body), "application/json; charset=utf-8", headers);
+}
+
+function streamDemoBrowser(target:"demo"|"demo-revenue",res:ServerResponse) {
+  const abort=new AbortController();
+  const stop=()=>abort.abort();
+  res.once("close",stop);
+  const portal=target==="demo"?"insurer":"revenue";
+  void (async()=>{
+    const upstream=await browserStream(target,abort.signal);
+    if (upstream.statusCode!==200 || upstream.headers["content-type"]!=="text/event-stream") {
+      upstream.resume();
+      return;
+    }
+    const lines=createInterface({input:upstream,crlfDelay:Infinity});
+    upstream.on("error",()=>lines.close());
+    try {
+      for await (const line of lines) {
+        if (res.destroyed || abort.signal.aborted) break;
+        if (line.startsWith("data: ") && line.length<=2_270_000 && !res.writableNeedDrain) {
+          res.write(`{"stage":"frame","portal":"${portal}","frame":${line.slice(6)}}\n`);
+        }
+      }
+    } finally { lines.close(); upstream.destroy(); }
+  })().catch(()=>{});
+  return ()=>{ res.off("close",stop); stop(); };
 }
 
 function html(content: string, scripts = "") {
@@ -233,11 +259,11 @@ const server = createServer(async (req, res) => {
         const available=demoAvailable();
         if (!available) {
           if (req.method==="POST") return json(res,503,{error:"The Codex claim runner is unavailable."});
-          return send(res,200,html(`<main class="app receipt-app"><header class="receipt-header">${salusBrand}<a href="/inbox/test-setup">Test receipts</a></header><section class="receipt-panel"><h1>Test receipt</h1><p>The Codex receipt agent is temporarily unavailable.</p></section></main>`),"text/html; charset=utf-8");
+          return send(res,200,html(`<main class="app receipt-app claim-demo"><header class="receipt-header">${salusBrand}<a href="/inbox/test-setup">Test receipts</a></header><section class="receipt-panel"><h1>Test receipt</h1><p>The Codex receipt agent is temporarily unavailable.</p></section></main>`),"text/html; charset=utf-8");
         }
         if (req.method==="GET") return send(res,200,html(`
-<main class="app receipt-app"><header class="receipt-header">${salusBrand}<a href="/inbox/test-setup">Test receipts</a></header>
-<section class="receipt-panel"><h1>Try a test claim</h1>
+<main class="app receipt-app claim-demo"><header class="receipt-header">${salusBrand}<a href="/inbox/test-setup">Test receipts</a></header>
+<div class="claim-demo-layout"><section class="receipt-panel"><h1>Try a test claim</h1>
 <form id="sample-claim" class="form" method="post" action="/inbox/claim-demo"${guest?' data-guest':' enctype="multipart/form-data"'}>
 ${guest ? '<p class="meta">Use a built-in test receipt to try the sample insurer and Revenue.</p>'
   : '<label>Receipt image <input name="file" type="file" accept="image/png,image/jpeg,image/webp"></label><p class="meta">Use the sample receipt or send a test image to Codex.</p>'}
@@ -249,8 +275,13 @@ ${guest ? '<p class="meta">Use a built-in test receipt to try the sample insurer
 <div><dt>Sample insurer settlement</dt><dd id="sample-settlement"></dd></div>
 <div><dt>Expense for Revenue review</dt><dd id="sample-unreimbursed"></dd></div>
 <div id="sample-revenue-outcome" hidden><dt>Revenue test reference</dt><dd id="sample-revenue-reference"></dd></div>
-</dl><img id="sample-confirmation" class="receipt-demo-confirmation" alt="Sample insurer confirmation" hidden></div></section></main>`,'<script type="module" src="/inbox/claim-demo.js"></script>'),"text/html; charset=utf-8",{"Content-Security-Policy":security["Content-Security-Policy"]+"; img-src 'self' blob:"});
+</dl></div></section>
+<figure id="sample-browser" class="receipt-panel claim-demo-viewer" hidden>
+<figcaption id="sample-browser-title">Browser</figcaption>
+<div class="claim-demo-screen"><img id="sample-confirmation" class="receipt-demo-confirmation" alt="" hidden><span id="sample-cursor" class="claim-demo-cursor" aria-hidden="true" hidden></span></div>
+</figure></div></main>`,'<script type="module" src="/inbox/claim-demo.js"></script>'),"text/html; charset=utf-8",{"Content-Security-Policy":security["Content-Security-Policy"]+"; img-src 'self' blob:"});
         if (headers.get("Origin")!==origin) return json(res,403,{error:"Run the sample from Valetodo."});
+        let upload;
         if (guest) {
           if (!headers.get("Content-Type")?.startsWith("application/json")) return json(res,415,{error:"The guest demo uses the built-in sample receipt."});
           if (guestDemoRunning) return json(res,429,{error:"A guest claim is running. Try again shortly."});
@@ -259,51 +290,46 @@ ${guest ? '<p class="meta">Use a built-in test receipt to try the sample insurer
           if (demoBudget.remaining<=0) return json(res,429,{error:"Today's guest claims have all been used."});
           demoBudget.remaining--;
           guestDemoRunning=true;
-          const streaming=headers.get("Accept")==="application/x-ndjson";
-          const update=(message:object)=>{
-            if (streaming && !res.destroyed) res.write(JSON.stringify(message)+"\n");
-          };
-          if (streaming) {
-            res.writeHead(200,{...security,"Content-Type":"application/x-ndjson","X-Accel-Buffering":"no"});
-            update({stage:"starting"});
-          }
-          const heartbeat=streaming ? setInterval(()=>update({stage:"running"}),10_000) : undefined;
-          try {
-            const result=await runClaimDemo();
-            const {values,receipt,...outcome}=result;
-            update({stage:"insurer",result:outcome});
-            const tax=await runRevenueDemo({date:values.date,paid:result.paid,reimbursed:result.settlement},receipt).catch(()=>null);
-            const complete={...outcome,tax};
-            if (!streaming) return json(res,200,complete);
-            update({stage:"finished",result:complete});
-          } catch {
-            const error="Codex could not complete the guest test claim.";
-            if (!streaming) return json(res,422,{error});
-            update({stage:"error",error});
-          } finally {
-            clearInterval(heartbeat);
-            if (streaming && !res.destroyed) res.end();
-            guestDemoRunning=false;
-          }
-          return;
-        }
-        let upload;
-        if (headers.get("Content-Type")?.startsWith("multipart/form-data")) {
+        } else if (headers.get("Content-Type")?.startsWith("multipart/form-data")) {
           try { upload=await uploadedScreenshot((await request.formData()).get("file")); }
           catch { return json(res,415,{error:"Choose a PNG, JPEG or WebP screenshot under 10 MB."}); }
         }
+        const streaming=headers.get("Accept")==="application/x-ndjson";
+        const update=(message:object)=>{
+          if (streaming && !res.destroyed) res.write(JSON.stringify(message)+"\n");
+        };
+        if (streaming) {
+          res.writeHead(200,{...security,"Content-Type":"application/x-ndjson","Cache-Control":"private, no-store, no-transform","X-Accel-Buffering":"no"});
+          update({stage:upload?"reading":"starting"});
+        }
+        const heartbeat=streaming ? setInterval(()=>update({stage:"running"}),10_000) : undefined;
+        const watch=(portal:"demo"|"demo-revenue")=>streaming ? ()=>{
+          if (portal==="demo") update({stage:"insurer-open"});
+          return streamDemoBrowser(portal,res);
+        } : undefined;
         try {
-          const {values,receipt,...result}=await runClaimDemo(upload);
-          const tax=await runRevenueDemo({date:values.date,paid:result.paid,reimbursed:result.settlement},receipt).catch(()=>null);
-          try {
+          const {values,receipt,...result}=await runClaimDemo(upload,watch("demo"));
+          update({stage:"insurer",result});
+          const tax=await runRevenueDemo({date:values.date,paid:result.paid,reimbursed:result.settlement},receipt,watch("demo-revenue")).catch(()=>null);
+          if (!guest) try {
             const frame=(preview?:{type:string;image:string})=>preview && {type:preview.type,image:Buffer.from(preview.image,"base64")};
             saveDemoActivity({kind:"demo_insurer_submitted",provider:"demo",amount:result.paid,reference:result.reference,frame:frame(result.preview)});
             if (tax) saveDemoActivity({kind:"demo_revenue_filed",provider:"demo-revenue",amount:result.unreimbursed,reference:tax.reference,frame:frame(tax.preview)});
           } catch {console.warn("Could not save demo claim activity");}
-          return json(res,200,{...result,tax});
+          const complete={...result,tax};
+          if (!streaming) return json(res,200,complete);
+          update({stage:"finished",result:complete});
         } catch {
-          return json(res,422,{error:upload ? "The screenshot test could not complete. Check that the provider, paid date and total are readable." : "The test insurer did not confirm the claim. Try again in a moment."});
+          const error=upload ? "The screenshot test could not complete. Check that the provider, paid date and total are readable." :
+            "The test insurer did not confirm the claim. Try again in a moment.";
+          if (!streaming) return json(res,422,{error});
+          update({stage:"error",error});
+        } finally {
+          clearInterval(heartbeat);
+          if (streaming && !res.destroyed) res.end();
+          if (guest) guestDemoRunning=false;
         }
+        return;
       });
     }
     if (path==="/private-browser" || path==="/private-browser/frame" || path==="/private-browser/action" || path==="/private-browser/stream") {

@@ -24,7 +24,7 @@ export function revenueOverview(visit?:string) {
   return visit ? db().prepare("SELECT state FROM revenue_runs WHERE visit_id=?").bind(visit).first<{state:State}>() : null;
 }
 
-async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptFile, beforeSave:()=>boolean) {
+async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptFile, beforeSave:()=>boolean,onOpen?:()=>()=>void) {
   const sandbox=provider==="demo-revenue";
   const account=accountId();
   const [year,month,day]=totals.date.split("-");
@@ -103,7 +103,7 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
         if (confirmation && !confirmation.login && !confirmation.requiresReview &&
           (sandbox ? confirmation.reference===page.reference : confirmation.receiptSaved)) capture=frame;
       }
-    });
+    },onOpen);
   } catch {
     if (attempted) page=await claimBrowser<Portal>(provider,{op:"inspect"}).catch(()=>page);
   }
@@ -116,9 +116,9 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
   return {state,reference:page?.reference,capture};
 }
 
-export async function runRevenueDemo(totals:Totals,receipt:ReceiptFile) {
+export async function runRevenueDemo(totals:Totals,receipt:ReceiptFile,onOpen?:()=>()=>void) {
   const file=await receiptForRevenue(receipt);
-  const result=await runRevenueBrowser("demo-revenue",totals,file,()=>true);
+  const result=await runRevenueBrowser("demo-revenue",totals,file,()=>true,onOpen);
   if (!result.reference || !/^TAX-SAMPLE-[A-F0-9]+$/.test(result.reference)) throw new Error("The test Revenue portal did not confirm the claim.");
   const {image,type}=result.capture??{};
   return {reference:result.reference,preview:image && type ? {type,image:image.toString("base64")} : undefined};

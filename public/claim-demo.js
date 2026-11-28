@@ -4,9 +4,35 @@ const outcome = document.querySelector("#sample-outcome");
 const revenueOutcome = document.querySelector("#sample-revenue-outcome");
 const copilotOutcome = document.querySelector("#sample-copilot-outcome");
 const confirmation = document.querySelector("#sample-confirmation");
+const viewer = document.querySelector("#sample-browser");
+const browserTitle = document.querySelector("#sample-browser-title");
+const cursor = document.querySelector("#sample-cursor");
 const guest = form.hasAttribute("data-guest");
 const money = new Intl.NumberFormat("en-IE", {style:"currency",currency:"EUR"});
 let confirmationUrl;
+
+function showBrowser(frame, portal, live = false) {
+  if (!frame?.image || !["image/png","image/jpeg"].includes(frame.type)) return;
+  const bytes = typeof Uint8Array.fromBase64 === "function" ? Uint8Array.fromBase64(frame.image) :
+    Uint8Array.from(atob(frame.image), character => character.charCodeAt(0));
+  const next = URL.createObjectURL(new Blob([bytes], {type:frame.type}));
+  const name = portal === "revenue" ? "Revenue sandbox" : "Sample insurer";
+  const title = live ? name + " · Live browser" : name + " confirmation";
+  if (browserTitle.textContent !== title) browserTitle.textContent = title;
+  confirmation.alt = title;
+  confirmation.src = next;
+  confirmation.hidden = false;
+  if (confirmationUrl) URL.revokeObjectURL(confirmationUrl);
+  confirmationUrl = next;
+  const point = live && /^\d{1,3}(?:\.\d+)?,\d{1,3}(?:\.\d+)?$/.test(frame.cursor || "") ?
+    frame.cursor.split(",").map(Number) : null;
+  cursor.hidden = !point || point.some(value=>value>100);
+  if (!cursor.hidden) {
+    cursor.style.left = point[0] + "%";
+    cursor.style.top = point[1] + "%";
+  }
+  viewer.hidden = false;
+}
 
 function showInsurer(result) {
   document.querySelector("#sample-reference").textContent = result.reference;
@@ -17,12 +43,7 @@ function showInsurer(result) {
     document.querySelector("#sample-copilot").textContent = result.copilot;
     copilotOutcome.hidden = false;
   }
-  if (result.preview && ["image/png","image/jpeg"].includes(result.preview.type)) {
-    const bytes = Uint8Array.from(atob(result.preview.image), character => character.charCodeAt(0));
-    confirmationUrl = URL.createObjectURL(new Blob([bytes], {type:result.preview.type}));
-    confirmation.src = confirmationUrl;
-    confirmation.hidden = false;
-  }
+  showBrowser(result.preview,"insurer");
   outcome.hidden = false;
 }
 
@@ -31,11 +52,14 @@ function showRevenue(result) {
     document.querySelector("#sample-revenue-reference").textContent = result.tax.reference;
     revenueOutcome.hidden = false;
   }
+  if (result.tax?.preview) showBrowser(result.tax.preview,"revenue");
+  else if (result.preview) showBrowser(result.preview,"insurer");
+  cursor.hidden = true;
   status.textContent = result.tax?.reference ?
     "Codex completed the insurer and Revenue tests." : "Insurer test submitted. Revenue test unconfirmed.";
 }
 
-async function watchGuestRun(response) {
+async function watchRun(response) {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   try {
@@ -47,7 +71,13 @@ async function watchGuestRun(response) {
       for (const line of lines) {
         if (!line) continue;
         const update = JSON.parse(line);
-        if (update.stage === "insurer") {
+        if (update.stage === "frame") {
+          showBrowser(update.frame,update.portal,true);
+        } else if (update.stage === "reading") {
+          status.textContent = "Codex is reading your receipt…";
+        } else if (update.stage === "insurer-open") {
+          status.textContent = "Codex is working in the sample insurer’s browser…";
+        } else if (update.stage === "insurer") {
           showInsurer(update.result);
           status.textContent = "Sample insurer confirmed. Running the Revenue test…";
         } else if (update.stage === "finished") {
@@ -59,7 +89,7 @@ async function watchGuestRun(response) {
       }
     }
   } finally {
-    await reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 }
 
@@ -76,16 +106,18 @@ form.addEventListener("submit", async event => {
   revenueOutcome.hidden = true;
   copilotOutcome.hidden = true;
   confirmation.hidden = true;
+  viewer.hidden = true;
+  cursor.hidden = true;
   if (confirmationUrl) URL.revokeObjectURL(confirmationUrl);
   confirmationUrl = undefined;
   status.textContent = "Starting the Codex receipt agent…";
   try {
     const response = await fetch("/inbox/claim-demo", {
       method:"POST", body:guest ? "{}" : new FormData(form),
-      headers:guest ? {"Content-Type":"application/json","Accept":"application/x-ndjson"} : undefined,
+      headers:{Accept:"application/x-ndjson",...(guest?{"Content-Type":"application/json"}:{})},
     });
     if (response.ok && response.headers.get("Content-Type")?.startsWith("application/x-ndjson")) {
-      await watchGuestRun(response);
+      await watchRun(response);
       return;
     }
     const result = await response.json();
@@ -95,6 +127,11 @@ form.addEventListener("submit", async event => {
   } catch (error) {
     status.textContent = error.message || "The test claim could not run.";
   } finally {
+    if (browserTitle.textContent.endsWith(" · Live browser")) {
+      browserTitle.textContent = browserTitle.textContent.replace(" · Live browser"," · Last frame");
+      confirmation.alt = browserTitle.textContent;
+    }
+    cursor.hidden = true;
     button.disabled = false;
   }
 });

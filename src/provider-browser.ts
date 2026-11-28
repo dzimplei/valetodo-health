@@ -73,19 +73,22 @@ function broker(provider:BrowserTarget, path:string, body?:object):Promise<Broke
     req.end(body===undefined?undefined:JSON.stringify(body));
   });
 }
-export async function withClaimBrowser<T>(provider:BrowserTarget, task:()=>Promise<T>) {
+export async function withClaimBrowser<T>(provider:BrowserTarget, task:()=>Promise<T>, onOpen?:()=>()=>void) {
   const sandbox=isTestBrowser(provider);
   const account=sandbox ? provider+":"+accountId() : accountId();
   if (inProgress.has(account)) throw new Error("The private browser is busy.");
   inProgress.add(account);
   let opened=false;
+  let stopWatching:(()=>void)|undefined;
   try {
     const existing=sandbox ? null : savedState(provider);
     const response=await broker(provider,"/open",{cookies:existing?.cookies??[]});
     if (response.status!==200) throw new Error("Close the other private browser and try again.");
     opened=true;
+    stopWatching=onOpen?.();
     return await task();
   } finally {
+    stopWatching?.();
     if (sandbox && opened) await broker(provider,"/close",{}).catch(()=>{});
     inProgress.delete(account);
   }
