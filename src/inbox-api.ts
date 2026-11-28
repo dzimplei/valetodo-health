@@ -7,7 +7,7 @@ import { z } from "zod";
 import { claimBusy, claimOverview, readSavedReceipt, startClaim } from "./claims";
 import { revenueBusy, revenueOverview, startRevenue } from "./revenue-claims";
 import { maximumBytes, mimeOf, uploadedScreenshot } from "./receipt-file";
-import { readReceiptWithCopilot } from "./claim-agent";
+import { readReceiptWithAgent } from "./claim-agent";
 import { getAgentActivity, getAgentScreenshot } from "./agent-activity";
 import { copilotTrace } from "./copilot-session";
 import { insurerIds, type Insurer } from "./insurers";
@@ -238,9 +238,9 @@ async function changeInbox(request: Request, action: string | null, scope?: stri
       if (request.headers.get("Origin")!==new URL(request.url).origin) return failure("Start from Valetodo.",403);
       const details=await (async()=>{
         const file=await uploadedScreenshot((await request.formData()).get("file"));
-        return file ? readReceiptWithCopilot(file) : null;
+        return file ? readReceiptWithAgent(file) : null;
       })().catch(()=>null);
-      return details ? json(details) : failure("Copilot couldn't read the screenshot. Enter the receipt details to continue.",422);
+      return details ? json(details) : failure("Codex couldn't read the screenshot. Enter the receipt details to continue.",422);
     }
     if (!request.headers.get("Content-Type")?.startsWith("application/json")) return failure("Send JSON.", 415);
     const body = await request.json();
@@ -271,7 +271,7 @@ async function changeInbox(request: Request, action: string | null, scope?: stri
       if (request.headers.get("Origin")!==new URL(request.url).origin) return failure("Start from Valetodo.",403);
       if (action==="read-receipt") {
         const details=await readSavedReceipt(body).catch(()=>null);
-        return details ? json(details) : failure("Copilot couldn't read this screenshot. You can still enter the details yourself.",422);
+        return details ? json(details) : failure("Codex couldn't read this screenshot. You can still enter the details yourself.",422);
       }
       const result=await startRevenue(body);
       return result.status===202 ? json({started:true},202) : failure(result.error ?? "The Revenue receipt could not start.",result.status);

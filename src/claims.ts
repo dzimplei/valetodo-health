@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { accountId, env, withTenant } from "./storage";
-import { claimProviderReady, readReceiptWithCopilot, runClaimAgent, type ReceiptFile } from "./claim-agent";
+import { claimProviderReady, readReceiptWithAgent, runClaimAgent, type ReceiptFile } from "./claim-agent";
 import { browserAvailable, browserCommand, browserFrame, claimBrowser, isBrowserProvider, withClaimBrowser, type Provider } from "./provider-browser";
 import { getConnections } from "./connections";
 import { treatments } from "./insurers";
@@ -68,7 +68,7 @@ export async function readSavedReceipt(body:unknown) {
   if (!parsed.success) throw new Error("Choose a receipt attached to this visit.");
   const file=await loadReceipt(parsed.data.receipt,parsed.data.id);
   if (!file) throw new Error("Choose a receipt attached to this visit.");
-  return readReceiptWithCopilot(file,parsed.data.id);
+  return readReceiptWithAgent(file,parsed.data.id);
 }
 
 export async function attachClaimReceipt(provider:Provider,visit:string,receipt:string) {
@@ -225,9 +225,9 @@ export const demoAvailable=()=>browserAvailable(accountId()) && claimProviderRea
 export async function runClaimDemo(upload?:ReceiptFile|null) {
   const demo="demo";
   const receipt=upload ?? sampleReceipt();
-  const extracted=upload ? await readReceiptWithCopilot(upload) : null;
+  const extracted=upload ? await readReceiptWithAgent(upload) : null;
   if (extracted && (!extracted.practitioner || !extracted.date || !extracted.amount)) {
-    throw new Error("Copilot needs a readable provider, date and amount on the screenshot.");
+    throw new Error("Codex needs a readable provider, date and amount on the screenshot.");
   }
   const paid=extracted?.amount ?? 7500;
   const values={practitioner:extracted?.practitioner ?? "Oak Clinic (sample)",date:extracted?.date ?? "2025-10-08",

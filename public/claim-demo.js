@@ -23,10 +23,9 @@ form.addEventListener("submit", async event => {
   confirmation.hidden = true;
   if (confirmationUrl) URL.revokeObjectURL(confirmationUrl);
   confirmationUrl = undefined;
-  status.textContent = "Starting the Copilot receipt agent…";
+  status.textContent = "Starting the Codex receipt agent…";
   try {
-    const body = guest ? JSON.stringify({token:form.elements.token?.value.trim()}) : new FormData(form);
-    if (form.elements.token) form.elements.token.value = "";
+    const body = guest ? "{}" : new FormData(form);
     const response = await fetch("/inbox/claim-demo", {method:"POST",body,
       headers:guest ? {"Content-Type":"application/json"} : undefined});
     const result = await response.json();
@@ -50,7 +49,7 @@ form.addEventListener("submit", async event => {
       confirmation.hidden = false;
     }
     outcome.hidden = false;
-    status.textContent = guest ? "Copilot submitted the sample claim." :
+    status.textContent = guest ? "Codex submitted the sample claim." :
       result.tax?.reference ? "Both test claims submitted." : "Insurer test submitted. Revenue test unconfirmed.";
   } catch (error) {
     status.textContent = error.message || "The test claim could not run.";

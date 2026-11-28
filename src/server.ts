@@ -20,7 +20,6 @@ import { maximumBytes, uploadedScreenshot } from "./receipt-file";
 import { mailIcon, salusBrand, testSetupIcon } from "./salus-html";
 import { publicOrigin as origin } from "./origin";
 import { clearGoogleSignIn, finishGoogleSignIn, googleSignInReady, startGoogleSignIn } from "./google-signin";
-import { connectNativeCopilot, disconnectNativeCopilot, hasDemoCopilotToken, nativeCopilotEnabled, nativeCopilotReady, withGuestCopilot } from "./copilot-session";
 
 const port = Number(process.env.PORT || 5292);
 const prefix = "/inbox";
@@ -231,22 +230,20 @@ const server = createServer(async (req, res) => {
       const guest=!account;
       const tenant=account?.id ?? randomUUID();
       return withTenant(tenant,async()=>{
-        const available=guest ? nativeCopilotEnabled() && browserAvailable(tenant) : demoAvailable();
+        const available=demoAvailable();
         if (!available) {
-          if (req.method==="POST") return json(res,503,{error:"The Copilot claim runner is unavailable."});
-          const needsCopilot=!guest && nativeCopilotEnabled() && !nativeCopilotReady();
-          return send(res,needsCopilot?200:503,html(`<main class="app receipt-app"><header class="receipt-header">${salusBrand}<a href="/inbox/test-setup">Test receipts</a></header><section class="receipt-panel"><h1>Test receipt</h1>${needsCopilot ? '<a class="primary flow-button" href="/inbox/connections?next=claim-demo#copilot-connection">Connect Copilot</a>' : '<p>Test claims are temporarily unavailable.</p>'}</section></main>`),"text/html; charset=utf-8");
+          if (req.method==="POST") return json(res,503,{error:"The Codex claim runner is unavailable."});
+          return send(res,200,html(`<main class="app receipt-app"><header class="receipt-header">${salusBrand}<a href="/inbox/test-setup">Test receipts</a></header><section class="receipt-panel"><h1>Test receipt</h1><p>The Codex receipt agent is temporarily unavailable.</p></section></main>`),"text/html; charset=utf-8");
         }
         if (req.method==="GET") return send(res,200,html(`
 <main class="app receipt-app"><header class="receipt-header">${salusBrand}<a href="/inbox/test-setup">Test receipts</a></header>
-<section class="receipt-panel"><h1>Try a claim with Copilot</h1>
+<section class="receipt-panel"><h1>Try a test claim</h1>
 <form id="sample-claim" class="form" method="post" action="/inbox/claim-demo"${guest?' data-guest':' enctype="multipart/form-data"'}>
-${guest ? `<p class="meta">Run the receipt agent against the sample insurer. Salus provides the test receipt.</p>
-${hasDemoCopilotToken ? "" : '<label>GitHub Copilot token<input name="token" type="password" maxlength="270" autocomplete="off" required></label><p class="meta">Use a fine-grained token with Copilot Requests permission. It is used for this run.</p>'}`
-  : '<label>Receipt image <input name="file" type="file" accept="image/png,image/jpeg,image/webp"></label><p class="meta">Use the sample receipt or send a test image to GitHub Copilot.</p>'}
+${guest ? '<p class="meta">Run the receipt agent against the sample insurer using a built-in test receipt.</p>'
+  : '<label>Receipt image <input name="file" type="file" accept="image/png,image/jpeg,image/webp"></label><p class="meta">Use the sample receipt or send a test image to Codex.</p>'}
 <button class="primary">Run test claim</button></form>
 <p id="sample-status" role="status" class="meta"></p><div id="sample-outcome" hidden><dl class="facts">
-<div id="sample-copilot-outcome" hidden><dt>Copilot session</dt><dd id="sample-copilot"></dd></div>
+<div id="sample-copilot-outcome" hidden><dt>Codex session</dt><dd id="sample-copilot"></dd></div>
 <div><dt>Sample claim reference</dt><dd id="sample-reference"></dd></div>
 <div><dt>Receipt amount</dt><dd id="sample-paid"></dd></div>
 <div><dt>Sample insurer settlement</dt><dd id="sample-settlement"></dd></div>
@@ -256,20 +253,19 @@ ${hasDemoCopilotToken ? "" : '<label>GitHub Copilot token<input name="token" typ
         if (headers.get("Origin")!==origin) return json(res,403,{error:"Run the sample from Valetodo."});
         if (guest) {
           if (!headers.get("Content-Type")?.startsWith("application/json")) return json(res,415,{error:"The guest demo uses the built-in sample receipt."});
-          const data=await request.json().catch(()=>null);
           if (guestDemoRunning) return json(res,429,{error:"A guest claim is running. Try again shortly."});
           if (!allowAttempt(req,true)) return json(res,429,{error:"The guest demo has reached its request limit. Try again later."});
           if (demoBudget.expires<=Date.now()) Object.assign(demoBudget,{remaining:20,expires:Date.now()+24*60*60_000});
-          if (hasDemoCopilotToken && demoBudget.remaining<=0) return json(res,429,{error:"Today's guest claims have all been used."});
-          if (hasDemoCopilotToken) demoBudget.remaining--;
+          if (demoBudget.remaining<=0) return json(res,429,{error:"Today's guest claims have all been used."});
+          demoBudget.remaining--;
           guestDemoRunning=true;
           try {
-            const result=await withGuestCopilot(data?.token,()=>runClaimDemo().catch(()=>null));
-            if (!result || !result.copilot) return json(res,422,{error:"The sample insurer did not confirm the test claim."});
+            const result=await runClaimDemo();
+            if (!result.copilot) return json(res,422,{error:"The sample insurer did not confirm the test claim."});
             const {values,receipt,...outcome}=result;
             return json(res,200,outcome);
-          } catch (error) {
-            return json(res,422,{error:error instanceof Error ? error.message : "Copilot could not start a guest run."});
+          } catch {
+            return json(res,422,{error:"Codex could not complete the guest test claim."});
           } finally { guestDemoRunning=false; }
         }
         let upload;
@@ -372,13 +368,6 @@ ${hasDemoCopilotToken ? "" : '<label>GitHub Copilot token<input name="token" typ
         const ok=()=>json(res,200,{ok:true});
         const bad=(error:string)=>json(res,400,{error});
         switch (data?.type) {
-          case "connect-copilot":
-            if (!nativeCopilotEnabled() || headers.get("Origin")!==origin) return json(res,403,{error:"Open the Copilot connection from Salus."});
-            if (!allowAttempt(req)) return json(res,429,{error:"Try again later."});
-            return await connectNativeCopilot(data.token) ? ok() : bad("Copilot did not accept this connection. Check token permissions and your Copilot subscription.");
-          case "disconnect-copilot":
-            if (headers.get("Origin")!==origin) return json(res,403,{error:"Open the Copilot connection from Salus."});
-            return disconnectNativeCopilot() ? ok() : json(res,409,{error:"A Copilot connection check is still running. Try again shortly."});
           case "insurer": return saveInsurer(data.insurer) ? ok() : bad("Choose an insurer.");
           case "finish-setup": return finishSetup() ? ok() : bad("Choose an insurer and connect a source before continuing.");
           case "apple-wallet": return json(res,200,{token:setWallet()});

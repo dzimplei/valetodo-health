@@ -6,7 +6,6 @@ import type { ReceiptReading } from "./claim-agent";
 const route = new URLSearchParams(location.search);
 const visitId = route.get("visit") ?? "";
 const receiptId = route.get("receipt");
-const copilotConnection = "/inbox/connections#copilot-connection";
 const receiptTypes = "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.heic,.heif";
 const canRead = (mime:string) => /^image\/(?:jpeg|png|webp)$/.test(mime);
 const receiptPath = (id:string, file?:string) => "/inbox/claim?" + new URLSearchParams(file ? {visit:id,receipt:file} : {visit:id});
@@ -126,7 +125,7 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
     {visit && <p className="meta">{visit.provider} · {date.format(new Date(visit.occurred_at))}</p>}
     <form className="form" onSubmit={save}>
       <ReceiptFileInput disabled={Boolean(pending) || Boolean(saved) || !data} onFile={selected => void pick(selected)}/>
-      {ready && <p className="meta">GitHub Copilot reads JPEG, PNG and WebP receipts.</p>}
+      {ready && <p className="meta">Codex reads JPEG, PNG and WebP receipts.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {pending && <p className="meta" role="status">{pending}</p>}
       {draft && <ReceiptFields draft={draft}/>}
@@ -245,7 +244,7 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
             <button className="primary" type="submit" disabled={Boolean(pending)}>{pending || "Submit to insurer"}</button>
           </form>
         : data.claims?.agent ? <a className="flow-button secondary" href="/inbox/connections#insurer-connection">Connect insurer</a>
-          : <a className="flow-button secondary" href={copilotConnection}>Connect Copilot</a>)}
+          : <p className="meta">The receipt agent is temporarily unavailable.</p>)}
       {(uncertain || visit.status === "receipt_received") && <InsurerOutcome visit={visit} insurer={insurer} waiting={false} reload={reload}/>}
     </>}
   </ClaimSection>;

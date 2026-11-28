@@ -8,7 +8,6 @@ import { insurerIds, insurers, revenueIcon, revenuePortal, type Insurer } from "
 import { browserAvailable, hasSavedProviderSession } from "./provider-browser";
 import { salusBrand } from "./salus-html";
 import { publicOrigin } from "./origin";
-import { nativeCopilotStatus } from "./copilot-session";
 
 type Profile = { insurer?: Insurer; wallet?: { verified?: boolean }; setupComplete?: boolean };
 function read(): Profile {
@@ -115,7 +114,6 @@ function insurerOptions(privateLinks:boolean) {
 }
 
 function simpleConnections(onboarding:boolean,privateLinks:boolean) {
-  const copilot=nativeCopilotStatus();
   return `<main class="app salus-shell salus-narrow flow-connections" data-connection-flow>
 <header class="topbar">${salusBrand}${onboarding?'<a href="/inbox/connections?manage=1">Manage</a>':'<nav class="top-links"><a href="/inbox">Receipts</a><a href="/inbox/signout">Sign out</a></nav>'}</header>
 <div class="salus-intro"><h1 id="connections-heading">Connections</h1></div>
@@ -129,11 +127,6 @@ ${onboarding?'<button class="primary" id="finish-setup" type="button" disabled h
 <button type="button" id="wallet-connect" class="primary">Set up iPhone Shortcut</button><div id="wallet-details" hidden><label>Authorization header<input id="wallet-token" type="text" readonly></label><p class="meta">Send a POST with JSON to <code>${publicOrigin}/inbox/api?action=signal</code>.</p><p class="meta">Use source <code>apple-wallet</code>, the merchant as <code>provider</code>, a unique <code>externalId</code>, the <code>occurredAt</code> timestamp and the optional <code>amount</code> in cents. Add <code>&amp;test=1</code> to verify the connection.</p></div>
 </section>
 <section class="detail flow-card salus-connection-card"><h2>Receipt reminders</h2><button id="push-enable" class="secondary" type="button" hidden>Enable notifications</button><p id="push-status" role="status" class="meta"></p></section>
-${copilot.enabled ? `<section class="detail flow-card salus-connection-card" id="copilot-connection"><h2>GitHub Copilot</h2>
-<form id="copilot-form" class="form"><label>GitHub token<input name="token" type="password" autocomplete="off" maxlength="270" required></label>
-<p class="meta">Use a fine-grained token from your personal GitHub account with Copilot Requests permission.</p>
-<button class="primary" type="submit">${copilot.connected ? "Replace Copilot connection" : "Connect Copilot"}</button>
-${copilot.connected ? '<button id="copilot-disconnect" class="secondary" type="button">Disconnect</button>' : ""}<p class="meta" role="status">${copilot.connected ? "Connected" : ""}</p></form></section>` : ""}
 ${onboarding?'<a class="secondary flow-button salus-test-link" href="/inbox/test-setup">Skip and load test setup</a>':""}
 ${onboarding&&privateLinks?'<a class="secondary flow-button salus-test-link" href="/inbox/claim-demo">Try test claim</a>':""}
 </main>`;
