@@ -15,7 +15,7 @@ import { attachClaimReceipt, demoAvailable, runClaimDemo } from "./claims";
 import { runRevenueDemo } from "./revenue-claims";
 import { saveDemoActivity } from "./agent-activity";
 import { maximumBytes, uploadedScreenshot } from "./receipt-file";
-import { salusBrand } from "./salus-html";
+import { mailIcon, salusBrand, testSetupIcon } from "./salus-html";
 import { publicOrigin as origin } from "./origin";
 import { clearGoogleSignIn, finishGoogleSignIn, googleSignInReady, startGoogleSignIn } from "./google-signin";
 
@@ -35,6 +35,7 @@ const assets = new Map([
   ["/connections.js", "application/javascript; charset=utf-8"],
   ["/favicon.svg", "image/svg+xml"],
   ["/connector-icons/gmail.svg", "image/svg+xml"],
+  ["/connector-icons/google.png", "image/png"],
   ["/connector-icons/calendar.svg", "image/svg+xml"],
   ["/connector-icons/revenue.png", "image/png"],
   ["/connector-icons/insurer.svg", "image/svg+xml"],
@@ -77,18 +78,18 @@ function json(res: ServerResponse, status: number, body: object, headers: Record
 }
 
 function html(content: string, scripts = "") {
-  return `<!doctype html><html lang="en-IE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Salus Health</title><link rel="manifest" href="/inbox/manifest.webmanifest"><link rel="apple-touch-icon" href="/inbox/icon-192.png"><link rel="icon" href="/inbox/favicon.svg"><link rel="stylesheet" href="/inbox/app.css"></head><body>${content}${scripts}</body></html>`;
+  return `<!doctype html><html lang="en-IE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Salus Health</title><link rel="manifest" href="/inbox/manifest.webmanifest"><link rel="apple-touch-icon" href="/inbox/icon-192.png?v=salus"><link rel="icon" href="/inbox/favicon.svg?v=salus" type="image/svg+xml"><link rel="stylesheet" href="/inbox/app.css"></head><body>${content}${scripts}</body></html>`;
 }
 
 function authPage(signingOut = false, setup = false) {
   if (signingOut) return html('<main class="app auth"><section class="detail auth-card"><h1>Sign out</h1><form id="logout" method="post" action="/inbox/signout" class="form"><button class="primary">Sign out</button><a href="/inbox">Cancel</a></form></section></main>',
     '<script type="module" src="/inbox/signout.js"></script>');
   const content=`<h1 id="signin-heading">Sign in</h1>
-<form id="request-code" method="post" action="/inbox/signin/code" class="form"><label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label><button class="primary">Email me a code</button></form>
+<form id="request-code" method="post" action="/inbox/signin/code" class="form"><label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label><button class="primary auth-action">${mailIcon}Email me a code</button></form>
 <form id="verify-code" method="post" action="/inbox/signin/verify" class="form" hidden><label>Sign-in code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="primary">Verify code</button><button type="button" id="change-email" class="flow-text-button">Use another email or request a new code</button></form>
 <p id="auth-status" role="status" class="meta"></p>
-${googleSignInReady ? '<button type="button" class="secondary" id="google-signin">Sign in with Google</button>' : ""}
-<a class="secondary" href="/inbox/test-setup">Skip and load test setup</a>
+${googleSignInReady ? '<button type="button" class="secondary auth-action" id="google-signin"><img src="/inbox/connector-icons/google.png" width="18" alt="">Sign in with Google</button>' : ""}
+<a class="secondary auth-action" href="/inbox/test-setup">${testSetupIcon}Skip and load test setup</a>
 <a id="privacy-review" href="/inbox/privacy">Privacy and consent</a>`;
   return html(`<main class="app salus-shell flow-auth"${setup?' data-auth-next="connections"':""}><header class="topbar">${salusBrand}</header>
 <section class="detail flow-card auth-card" aria-labelledby="signin-heading">${content}</section></main>${privacyDialog(false,true)}`, '<script type="module" src="/inbox/auth.js"></script>');

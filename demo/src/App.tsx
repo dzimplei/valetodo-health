@@ -64,6 +64,7 @@ export default function App() {
   const [journey, setJourney] = useState<string | null>(null)
   const [run, setRun] = useState<Run | null>(null)
   const [review, setReview] = useState(false)
+  const [samplePreview, setSamplePreview] = useState(() => new URLSearchParams(location.search).get('receipt') === 'physio')
   const now = todayIso(); const thisYear = +now.slice(0, 4)
   const [year, setYear] = useState(thisYear)
   const [who, setWho] = useState<string | null>(null)
@@ -119,7 +120,7 @@ export default function App() {
     up(s => ({ ...s, expenses: s.expenses.map(e => same(e) ? { ...e, evidence: true, evidenceDoc: doc } : e) }))
     log(`doc-${l.e.id}-${Date.now()}`, `Document received for ${l.e.provider}: ${n} receipt${n > 1 ? 's' : ''} released for filing`, 'read')
   }
-  const c: Ctx = { setReview, loadBatch, who, setWho, attach, log, st, up, lines, summary, year, setYear, years, now, thisYear, go: setTab, say, addExpenses, patch, patchMany, setOpen, setDrafts, setJourney, run: setRun }
+  const c: Ctx = { setReview, loadBatch, who, setWho, attach, log, st, up, lines, summary, year, setYear, years, now, thisYear, go: setTab, say, addExpenses, patch, patchMany, setOpen, setDrafts, setJourney, run: setRun, showSample: () => setSamplePreview(true) }
 
   if (!st.onboarded) return <Shell><Onboarding onDone={s => setSt(s)} /></Shell>
   const openLine = lines.find(l => l.e.id === open); const journeyLine = lines.find(l => l.e.id === journey)
@@ -147,12 +148,17 @@ export default function App() {
       {drafts[0] && <Sheet onClose={() => setDrafts(d => d.slice(1))}><Review key={drafts.length} d={drafts[0]} c={c} left={drafts.length} done={() => setDrafts(d => d.slice(1))} /></Sheet>}
       {journeyLine && !drafts[0] && <Sheet onClose={() => setJourney(null)}><Journey l={journeyLine} c={c} /></Sheet>}
       {review && <Sheet onClose={() => setReview(false)}><Recap c={c} /></Sheet>}
+      {samplePreview && <Sheet onClose={() => {
+        setSamplePreview(false)
+        if (new URLSearchParams(location.search).has('receipt')) history.replaceState(null, '', location.pathname)
+      }}><SampleReceipt /></Sheet>}
       {run && <Runner run={run} onClose={() => setRun(null)} />}
       {toast && <div className="no-print absolute inset-x-5 bottom-24 z-50 rounded-xl bg-stone-900 px-4 py-3 text-center text-sm font-medium text-white shadow-lg rise">{toast}</div>}
     </Shell>
   )
 }
 interface Ctx {
+  showSample: () => void
   st: State; up: (f: (s: State) => State) => void; lines: Line[]; summary: Summary; year: number; setYear: (y: number) => void; years: number[]; now: string; thisYear: number
   setReview: (v: boolean) => void; loadBatch: (k: 'email' | 'camera') => void; who: string | null; setWho: (w: string | null) => void; attach: (l: Line, doc: string) => void; log: (key: string, text: string, kind: Activity['kind']) => void; go: (t: Tab) => void; say: (m: string) => void; addExpenses: (e: Expense[]) => void; patch: (id: string, p: Partial<Expense>) => void; setOpen: (id: string | null) => void; setDrafts: (f: (d: Draft[]) => Draft[]) => void; patchMany: (ids: string[], p: Partial<Expense>) => void; setJourney: (id: string | null) => void; run: (r: Run) => void
 }
@@ -163,6 +169,19 @@ const Sheet = ({ children, onClose }: { children: ReactNode; onClose: () => void
       <button aria-label="Close" onClick={onClose} className="float-right rounded-full p-1.5 text-stone-400 hover:bg-stone-100"><X size={20} /></button>{children}
     </div>
   </div>
+function SampleReceipt() {
+  const { provider, amount, date } = CACHED_EXTRACTION.physio
+  return <div className="mx-auto max-w-2xl space-y-3">
+    <h2 className="text-xl font-bold text-stone-900">Sample receipt</h2>
+    <p className="text-sm text-stone-600">Salus loaded the image and prefilled fields from the test setup.</p>
+    <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+      <div><dt className="text-stone-500">Provider</dt><dd className="font-medium">{provider}</dd></div>
+      <div><dt className="text-stone-500">Date</dt><dd className="font-medium">{date && fmtDate(date)}</dd></div>
+      <div><dt className="text-stone-500">Paid</dt><dd className="font-medium">{amount !== undefined && eur(amount)}</dd></div>
+    </dl>
+    <img src={physioUrl} alt="Synthetic physiotherapy receipt" className="max-h-[50vh] max-w-full rounded-xl object-contain ring-1 ring-stone-200" />
+  </div>
+}
 interface FlagGroup { key: string; lines: Line[] }
 function flagGroups(ls: Line[]): FlagGroup[] {
   const m = new Map<string, Line[]>()
@@ -357,7 +376,7 @@ function HomeView({ c }: { c: Ctx }) {
   const s = c.summary; const hh = c.st.hh
   const feed = c.st.autopilot ? <Card className="mt-3">
     <div className="flex items-center justify-between"><div className="flex items-center gap-2 text-[15px] font-semibold"><span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" /></span>Autopilot is on</div><span className="text-[11px] text-stone-400">acts as receipts arrive</span></div>
-    <div data-testid="feed" className="mt-2 max-h-56 space-y-2 overflow-y-auto">{c.st.activity.length ? c.st.activity.slice(0, 40).map(a => <div key={a.key} className="rise flex items-start gap-2.5 text-sm"><span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ${a.kind === 'hold' ? 'bg-amber-100 text-amber-700' : a.kind === 'tax' ? 'bg-teal-100 text-teal-800' : a.kind === 'insurer' ? 'bg-sky-100 text-sky-700' : 'bg-stone-100 text-stone-500'}`}>{a.kind === 'hold' ? <Clock size={12} /> : a.kind === 'scan' ? <Mail size={12} /> : a.kind === 'read' ? <Sparkles size={12} /> : <Check size={12} />}</span><span className="leading-snug text-stone-700">{a.text}</span></div>) : <div className="text-sm text-stone-500">Nothing yet. Each claim and filing will appear here as it happens.</div>}</div>
+    <div data-testid="feed" className="mt-2 max-h-56 space-y-2 overflow-y-auto">{c.st.activity.length ? c.st.activity.slice(0, 40).map(a => <div key={a.key} className="rise flex items-start gap-2.5 text-sm"><span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ${a.kind === 'hold' ? 'bg-amber-100 text-amber-700' : a.kind === 'tax' ? 'bg-teal-100 text-teal-800' : a.kind === 'insurer' ? 'bg-sky-100 text-sky-700' : 'bg-stone-100 text-stone-500'}`}>{a.kind === 'hold' ? <Clock size={12} /> : a.kind === 'scan' ? <Mail size={12} /> : a.kind === 'read' ? <Sparkles size={12} /> : <Check size={12} />}</span><span className="leading-snug text-stone-700">{a.text}{a.key.startsWith('sample-receipt-') && <button type="button" onClick={c.showSample} className="ml-2 font-semibold text-teal-800 underline">View sample receipt</button>}</span></div>) : <div className="text-sm text-stone-500">Nothing yet. Each claim and filing will appear here as it happens.</div>}</div>
     <p className="mt-2 text-[11px] text-stone-400">Sandbox: insurer and Revenue submissions are simulated in this demo.</p>
   </Card> : null
   const tests = c.st.demo ? <Card className="mt-3 !bg-stone-100 !shadow-none">
@@ -446,7 +465,7 @@ function AddView({ c }: { c: Ctx }) {
       const ds: Draft[] = []; for (const it of items.slice(0, 10)) ds.push(await extract(it.blob, it.name, c.st.hh.people, source))
       const full = (d: Draft) => c.st.autopilot && d.mode !== 'manual' && !!d.fields.provider && !!d.fields.date && (d.fields.amount ?? 0) > 0
       const auto = ds.filter(full).map((d, i) => ({ id: `u-${Date.now()}-${i}`, source: d.source, provider: d.fields.provider!, date: d.fields.date!, amount: d.fields.amount!, category: d.fields.category ?? 'gp', patientId: d.fields.patientId ?? c.st.hh.people[0].id, payerId: d.fields.payerId ?? c.st.hh.people[0].id } as Expense))
-      if (auto.length) { c.addExpenses(auto); auto.forEach(e => c.log(`read-${e.id}`, `Receipt read: ${e.provider}, ${eur(e.amount)}`, 'read')); c.say('Receipt read. Autopilot is handling it'); c.go('home') }
+      if (auto.length) { c.addExpenses(auto); auto.forEach(e => c.log(`sample-receipt-${e.id}`, `Sample receipt loaded: ${e.provider}, ${eur(e.amount)}`, 'read')); c.say('Sample receipt loaded'); c.go('home') }
       c.setDrafts(() => ds.filter(d => !full(d)))
     } finally { setBusy(false) }
   }

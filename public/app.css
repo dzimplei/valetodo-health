@@ -253,6 +253,10 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh;background:#e7e5e4}
 .salus-shell.flow-auth .auth-card h1{margin:0 0 6px}
 .salus-shell.flow-auth .auth-card .form{max-width:none}
 .salus-shell.flow-auth .auth-card .secondary{display:flex;justify-content:center;align-items:center}
+.salus-shell.flow-auth .auth-card .auth-action{display:flex;align-items:center;justify-content:center;gap:10px}
+.salus-shell.flow-auth #google-signin{background:#fff;color:#1f1f1f;border-color:#747775;font-weight:500;padding-inline:12px}
+.salus-shell.flow-auth #google-signin:hover{background:#f8faff}
+.salus-shell.flow-auth #google-signin img{width:18px;height:auto;flex:none}
 .salus-shell.flow-auth #auth-status{margin:0}
 .salus-shell.flow-auth #auth-status:empty{display:none}
 .salus-shell .flow-receipt{margin-top:12px}
