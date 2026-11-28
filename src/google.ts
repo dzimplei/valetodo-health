@@ -11,10 +11,12 @@ type State={state:string;verifier:string;expires:number};
 const scopes={calendar:"https://www.googleapis.com/auth/calendar.events.readonly",gmail:"https://www.googleapis.com/auth/gmail.readonly"};
 const client=()=>process.env.VALETODO_GOOGLE_CLIENT_ID;
 const clientSecret=()=>process.env.VALETODO_GOOGLE_CLIENT_SECRET;
+const gmailEnabled=()=>process.env.VALETODO_GMAIL_ENABLED==="1" ||
+  (process.env.VALETODO_GMAIL_ENABLED==="pilot" && accountId()===process.env.VALETODO_GMAIL_PILOT_ACCOUNT);
 const enabled=(source:Source)=>Boolean(
   client() && clientSecret() &&
   (process.env.VALETODO_GOOGLE_OWNER_ONLY!=="1" || accountId()==="owner") &&
-  (source!=="gmail" || process.env.VALETODO_GMAIL_ENABLED==="1")
+  (source!=="gmail" || gmailEnabled())
 );
 const redirects=(source:Source)=>publicOrigin+"/inbox/google/callback/"+source;
 const dataFile=(source:Source)=>"google-"+source+".vd";
