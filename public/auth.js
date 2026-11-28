@@ -99,8 +99,14 @@ document.querySelector("#privacy-review").addEventListener("click", event => {
   openPrivacy(!consent);
 });
 if (challenge) showCode();
-if (new URLSearchParams(location.search).get("google")==="signin-error") {
-  status.textContent="Google sign-in didn’t complete. Try again or use an email code.";
+const signInQuery=new URLSearchParams(location.search);
+if (signInQuery.get("google")==="signin-error") {
+  switch (signInQuery.get("reason")) {
+    case "restart": status.textContent="This sign-in attempt expired or opened in another browser. Start again from this tab."; break;
+    case "cancelled": status.textContent="Google sign-in was cancelled. You can try again here."; break;
+    case "email-code": status.textContent="Salus needs to verify your email address directly. Enter it above to get a sign-in code."; break;
+    default: status.textContent="Google sign-in didn’t complete. Try again or use an email code.";
+  }
 }
 
 async function googleSignIn() {

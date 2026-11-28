@@ -233,13 +233,16 @@ const server = createServer(async (req, res) => {
       return login ? json(res,200,{target:login.target},{"Set-Cookie":login.cookie}) : json(res,409,{error:"Review the privacy notice before signing in with Google."});
     }
     if (path==="/signin/google/callback" && req.method==="GET") {
-      const login=await finishGoogleSignIn(request).catch(()=>null);
-      const account=login?.account;
-      const destination=login?.afterSignIn;
+      const login=await finishGoogleSignIn(request).catch(()=>{
+        console.warn("Google sign-in rejected: callback could not complete");
+        return {problem:"retry"} as const;
+      });
+      const account="account" in login ? login.account : undefined;
+      const destination="afterSignIn" in login ? login.afterSignIn : undefined;
       const next=destination==="claim-demo" ? "/inbox/claim-demo" : account
         ? withTenant(account.id,setupComplete) ? destination ? "/inbox/"+destination : "/inbox"
           : "/inbox/connections"+(destination ? "?next="+destination : "")
-        : "/inbox/setup?google=signin-error";
+        : "/inbox/setup?google=signin-error&reason="+("problem" in login ? login.problem : "retry");
       res.writeHead(303,{...security,Location:next,"Set-Cookie":account ? [clearGoogleSignIn,sessionCookie(account)] : clearGoogleSignIn});
       return res.end();
     }

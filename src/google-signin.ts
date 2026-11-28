@@ -16,6 +16,12 @@ const signedState=(value:string)=>createHmac("sha256",signingKey).update(value).
 export const googleSignInReady=Boolean(client && clientSecret && process.env.VALETODO_GOOGLE_SIGNIN==="1");
 export const clearGoogleSignIn=cookieName+"="+cookieFlags+"; Max-Age=0";
 
+type SignInProblem = "restart" | "cancelled" | "email-code" | "retry";
+function rejected(problem:SignInProblem, reason?:string) {
+  if (reason) console.warn("Google sign-in rejected:",reason);
+  return {problem} as const;
+}
+
 export function startGoogleSignIn(consent:unknown,next:unknown) {
   if (!googleSignInReady || consent !== privacyVersion) return null;
   const state=secret(), nonce=secret(), verifier=secret();
@@ -29,33 +35,39 @@ export function startGoogleSignIn(consent:unknown,next:unknown) {
 }
 
 export async function finishGoogleSignIn(request:Request) {
-  if (!googleSignInReady) return null;
+  if (!googleSignInReady) return rejected("retry");
   const cookie=request.headers.get("cookie")?.split(";").map(value=>value.trim())
     .find(value=>value.startsWith(cookieName+"="))?.slice(cookieName.length+1);
   const [payload,signature]=cookie?.split(".")??[];
   if (!payload || payload.length>2048 || !signature || !/^[\w-]{43}$/.test(signature) ||
-      !timingSafeEqual(Buffer.from(signature),Buffer.from(signedState(payload)))) return null;
+      !timingSafeEqual(Buffer.from(signature),Buffer.from(signedState(payload)))) return rejected("restart");
   const {state,nonce,verifier,expires,consent,afterSignIn}=JSON.parse(Buffer.from(payload,"base64url").toString("utf8"));
   const args=new URL(request.url).searchParams;
   const code=args.get("code");
-  if (expires<Date.now() || state!==args.get("state") || !code || code.length>2048) return null;
+  if (expires<Date.now() || state!==args.get("state")) return rejected("restart");
+  if (args.get("error")==="access_denied") return rejected("cancelled");
+  if (!code || code.length>2048) return rejected("retry","missing authorization code");
   const response=await fetch("https://oauth2.googleapis.com/token",{
     method:"POST",redirect:"error",signal:AbortSignal.timeout(8000),
     body:new URLSearchParams({client_id:client!,client_secret:clientSecret!,redirect_uri:callback,
       code,code_verifier:verifier,grant_type:"authorization_code"}),
-  });
-  if (!response.ok) return null;
+  }).catch(()=>null);
+  if (!response?.ok) return rejected("retry",response ? `token exchange HTTP ${response.status}` : "token exchange unavailable");
   const {id_token}=await response.json();
-  if (typeof id_token!=="string") return null;
-  const {payload:identity}=await jwtVerify(id_token,jwks,{
+  if (typeof id_token!=="string") return rejected("retry","missing identity token");
+  const verified=await jwtVerify(id_token,jwks,{
     issuer:["https://accounts.google.com","accounts.google.com"], audience:client,
     algorithms:["RS256"], maxTokenAge:"10m", requiredClaims:["exp","iat","sub","nonce"],
-  });
+  }).catch(()=>null);
+  if (!verified) return rejected("retry","identity token validation failed");
+  const {payload:identity}=verified;
   const email=normalizeEmail(identity.email);
-  if (!email || !identity.sub || identity.email_verified!==true || identity.nonce!==nonce ||
-      (identity.azp!==undefined && identity.azp!==client)) return null;
-  const domain=email.split("@")[1];
-  if (domain!=="gmail.com" && domain!==identity.hd) return null;
+  if (!identity.sub || identity.nonce!==nonce || (identity.azp!==undefined && identity.azp!==client)) {
+    return rejected("retry","identity token claims do not match the sign-in request");
+  }
+  if (!email || identity.email_verified!==true) return rejected("email-code","email is missing or unverified");
+  const hostedDomain=typeof identity.hd==="string" && identity.hd.length>0;
+  if (!email.endsWith("@gmail.com") && !hostedDomain) return rejected("email-code","email is hosted outside Google");
   const account=signInWithGoogle(identity.sub,email,consent);
-  return account ? {account,afterSignIn:afterSignIn==="claim-demo" || afterSignIn==="history" || afterSignIn==="notifications" ? afterSignIn : undefined} : null;
+  return account ? {account,afterSignIn:afterSignIn==="claim-demo" || afterSignIn==="history" || afterSignIn==="notifications" ? afterSignIn : undefined} : rejected("email-code","account could not be linked");
 }
