@@ -1,0 +1,1 @@
+ALTER TABLE `visits` ADD `pending_amount` integer;

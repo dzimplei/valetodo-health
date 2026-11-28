@@ -1,0 +1,19 @@
+[Unit]
+Description=Valetodo private provider browser broker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=valetodo-health
+RuntimeDirectory=valetodo-browser
+RuntimeDirectoryMode=0750
+UMask=0077
+ExecStart=/usr/bin/node /srv/valetodo-browser/broker.mjs
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=18
+
+[Install]
+WantedBy=multi-user.target

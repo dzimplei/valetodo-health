@@ -1,0 +1,5 @@
+FROM localhost/valetodo-provider-base:1
+COPY worker.mjs providers.mjs /worker/
+USER 1000:1000
+ENV HOME=/tmp
+ENTRYPOINT ["node", "/worker/worker.mjs"]
