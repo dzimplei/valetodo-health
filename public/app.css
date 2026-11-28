@@ -422,9 +422,27 @@ input[type="checkbox"]{appearance:auto;accent-color:var(--color-accent)}
 .receipt-panel .error{margin:0}
 .sample-receipt-image{display:block;max-width:100%;max-height:65vh;object-fit:contain}
 .receipt-navigation{display:flex;align-items:center;flex-wrap:wrap;gap:var(--spacing-1)}
+.receipt-header-actions{display:flex;align-items:center;gap:var(--spacing-3)}
+.receipt-tab-icon{display:none}
 .receipt-navigation a{padding:var(--spacing-2);border-radius:var(--radius-element);font-size:var(--text-label-size);text-decoration:none}
 .receipt-navigation a:hover,.receipt-navigation a[aria-current="page"]{background:var(--color-overlay-hover)}
 .receipt-navigation a[aria-current="page"]{font-weight:var(--font-weight-semibold)}
+@media(max-width:640px){
+  .app.receipt-app:has(.receipt-navigation){padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+  .receipt-navigation{
+    position:fixed;z-index:10;inset:auto 0 0;
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;
+    padding:0 max(var(--spacing-3),env(safe-area-inset-right,0px)) calc(var(--spacing-2) + env(safe-area-inset-bottom,0px)) max(var(--spacing-3),env(safe-area-inset-left,0px));
+    border-top:1px solid var(--line);background:var(--color-background-surface);box-shadow:var(--shadow-low);
+  }
+  .receipt-navigation a{display:grid;justify-items:center;align-content:end;gap:var(--spacing-1);min-height:62px;padding:0 4px var(--spacing-1);color:var(--color-text-secondary)}
+  .receipt-navigation a:is([aria-current="page"],:hover){background:transparent;color:var(--color-accent)}
+  .receipt-tab-icon{display:grid;place-items:center}
+  .receipt-navigation [data-tab="receipts"] .receipt-tab-icon{
+    width:46px;height:46px;margin-top:-12px;border-radius:var(--radius-full);
+    color:var(--color-on-accent);background:var(--color-accent);box-shadow:var(--shadow-low)
+  }
+}
 .setup-rows{list-style:none;padding:0;margin:0}
 .setup-app .receipt-panel{padding:clamp(var(--spacing-4),3vw,var(--spacing-7))}
 .setup-app .receipt-actions{margin-block-start:var(--spacing-2)}

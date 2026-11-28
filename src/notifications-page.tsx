@@ -36,6 +36,6 @@ export function notificationsPage() {
         })}
       </ul>}
     </section>
-    <footer className="receipt-actions"><a href="/inbox/connections?step=sources">Manage connections</a><a href="/inbox/signout">Sign out</a></footer>
+    <footer className="receipt-actions"><a href="/inbox/connections?step=sources">Manage connections</a></footer>
   </main>);
 }

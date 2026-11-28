@@ -1,3 +1,5 @@
+import { pushSupported, registerPushWorker, pushRequest, subscribeDevice } from "./device-push.js";
+
 const insurer = document.querySelector("#insurer-form");
 const walletStatus = document.querySelector("#wallet-status");
 const pushStatus = document.querySelector("#push-status");
@@ -7,6 +9,7 @@ const setupStatus = document.querySelector("#setup-status");
 const googleLinks = document.querySelectorAll("[data-google]");
 const insurerTile = document.querySelector("#insurer-tile");
 const setupPage = document.querySelector(".setup-app");
+const nextSources = document.querySelector("#continue-sources");
 const setupReturnKey="valetodo-setup-return";
 let publicKey = "";
 
@@ -100,6 +103,24 @@ for (const link of googleLinks) {
 }
 
 refreshSettings().catch(error=>showGoogle(error.message));
+if (nextSources && pushSupported && Notification.permission==="default") {
+  const worker=registerPushWorker();
+  nextSources.addEventListener("click",async event=>{
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (nextSources.getAttribute("aria-disabled")==="true") return;
+    nextSources.setAttribute("aria-disabled","true");
+    try {
+      if (await Notification.requestPermission()==="granted") {
+        await subscribeDevice(await worker,nextSources.dataset.pushKey);
+      }
+    } catch { /* Notifications can also be enabled from their tab. */ }
+    finally {
+      nextSources.removeAttribute("aria-disabled");
+      location.assign(nextSources.href);
+    }
+  });
+}
 const outcome = new URLSearchParams(location.search).get("google");
 if (outcome && googleOutcome) {
   if (outcome!=="connected") showGoogle("Google could not connect. Try again.");
@@ -189,26 +210,19 @@ invite?.addEventListener("submit",async event=>{
   } catch (error) { status.textContent = error.message; }
 });
 
-const decodeKey=value=>Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(value.length/4)*4,"=")),x=>x.charCodeAt(0));
-let registration = null;
-if (pushStatus && "serviceWorker" in navigator) registration = navigator.serviceWorker.register("/inbox/sw.js",{scope:"/inbox/"}).then(()=>navigator.serviceWorker.ready).catch(()=>null);
+const registration = pushStatus ? registerPushWorker() : null;
 button("#push-enable",pushStatus,async()=>{
-  if (!("PushManager" in window) || !("Notification" in window) || !registration) throw new Error("On iPhone, add Valetodo to your Home Screen and open it there.");
+  if (!pushSupported || !registration) throw new Error("On iPhone, open Salus from your Home Screen.");
   if (!publicKey) throw new Error("Still loading device settings. Try again.");
   if (await Notification.requestPermission()!=="granted") throw new Error("Notifications were not allowed on this device.");
-  const worker = await registration;
-  if (!worker) throw new Error("Could not start device reminders.");
-  const existing = await worker.pushManager.getSubscription();
-  const device = existing || await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(publicKey)});
-  try { await send("push-subscribe",{subscription:device.toJSON()}); }
-  catch (error) { if (!existing) await device.unsubscribe(); throw error; }
+  await subscribeDevice(await registration,publicKey);
   pushStatus.textContent = "Receipt notifications enabled on this device.";
 });
 button("#push-disable",pushStatus,async()=>{
   const worker = await registration;
   const device = await worker?.pushManager.getSubscription();
   if (device) {
-    await send("push-unsubscribe",{endpoint:device.endpoint});
+    await pushRequest("push-unsubscribe",{endpoint:device.endpoint});
     await device.unsubscribe();
   }
   pushStatus.textContent = "Receipt notifications disabled on this device.";

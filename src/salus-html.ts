@@ -3,9 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Button, type ButtonProps } from "@astryxdesign/core/Button";
 import { TextInput, type TextInputProps } from "@astryxdesign/core/TextInput";
 import { FlaskConical, Mail, Wallet } from "lucide-react";
-import { SalusBrand, SalusNavigation } from "./salus-ui";
+import { SalusBrand, SalusNavigation, SalusSignOut } from "./salus-ui";
 
 export const salusBrand=renderToStaticMarkup(createElement(SalusBrand));
+export const salusSignOut=renderToStaticMarkup(createElement(SalusSignOut));
 export const receiptNavigation=renderToStaticMarkup(createElement(SalusNavigation,{active:"receipts"}));
 export const mailIcon=createElement(Mail,{size:18,"aria-hidden":true});
 export const testSetupIcon=createElement(FlaskConical,{size:18,"aria-hidden":true});

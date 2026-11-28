@@ -42,6 +42,7 @@ const assets = new Map([
   ["/signout.js", "application/javascript; charset=utf-8"],
   ["/connections.js", "application/javascript; charset=utf-8"],
   ["/notifications-page.js", "application/javascript; charset=utf-8"],
+  ["/device-push.js", "application/javascript; charset=utf-8"],
   ["/favicon.svg", "image/svg+xml"],
   ["/connector-icons/gmail.svg", "image/svg+xml"],
   ["/connector-icons/google.png", "image/png"],
@@ -542,7 +543,9 @@ ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
         if (account) return send(res,303,"","text/plain",{Location:withTenant(account.id,setupComplete) ? "/inbox" : "/inbox/connections"});
         return send(res,200,authPage(false,true),"text/html; charset=utf-8");
       }
-      if (path === "/signout" && loggedIn) return send(res, 200, authPage(true), "text/html; charset=utf-8");
+      if (path === "/signout" && loggedIn) {
+        return send(res,200,authPage(true),"text/html; charset=utf-8",{"Referrer-Policy":"same-origin"});
+      }
     }
     return send(res, 404, "Not found.");
   } catch (error) {

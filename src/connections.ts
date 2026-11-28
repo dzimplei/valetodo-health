@@ -6,7 +6,7 @@ import { googleStatus } from "./google";
 import { pushStatus } from "./notifications";
 import { insurerIds, insurers, revenueIcon, revenuePortal, type Insurer } from "./insurers";
 import { browserAvailable, hasSavedProviderSession } from "./provider-browser";
-import { renderButton, salusBrand, walletIcon } from "./salus-html";
+import { renderButton, salusBrand, salusSignOut, walletIcon } from "./salus-html";
 import { publicOrigin } from "./origin";
 
 const setupSteps=["sources","insurer","revenue"] as const;
@@ -139,13 +139,14 @@ function setupPage(requested:string | null,privateLinks:boolean) {
   const ready=stepReady(settings.setup,step) || settings.setup.complete;
   const label=step==="revenue" ? "Go to receipts" : "Continue";
   const next=ready
-    ? renderButton({label,variant:"primary",...(step==="revenue" ? {id:"finish-setup"} : {href:setupLink(setupSteps[index+1])})})
+    ? renderButton({label,variant:"primary",...(step==="revenue" ? {id:"finish-setup"} : {href:setupLink(setupSteps[index+1])}),
+      ...(step==="sources" && {id:"continue-sources","data-push-key":settings.push.key})})
     : renderButton({label,variant:"primary",isDisabled:true});
   const skip=renderButton({label:"Skip",id:"skip-setup",variant:"secondary",
     ...{"data-setup-step":step,"data-setup-next":step==="revenue" ? "" : setupLink(setupSteps[index+1])}});
   const content=step==="sources" ? setupSources(settings) : step==="insurer" ? setupInsurers(settings,privateLinks) : setupRevenue(settings,privateLinks);
   return `<main class="app receipt-app setup-app">
-<header class="receipt-header">${salusBrand}${back ? `<a href="${back}">Back</a>` : ""}</header>
+<header class="receipt-header">${salusBrand}<div class="receipt-header-actions">${back ? `<a href="${back}">Back</a>` : ""}${salusSignOut}</div></header>
 <section class="receipt-panel">
 <p class="meta">Step ${index+1} of ${setupSteps.length}</p><h1>${title}</h1>
 ${content}
