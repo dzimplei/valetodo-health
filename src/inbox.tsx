@@ -104,7 +104,7 @@ export default function History() {
     return () => { active = false; window.clearInterval(timer); };
   }, []);
   const receipts = data?.visits.filter(visit => visit.status !== "dismissed") ?? [];
-  return <main className="app receipt-app">
+  return <main className="app receipt-app receipt-workspace">
     <SalusNavigation active="history"/>
     <header className="receipt-heading">
       <Heading level={1}>History</Heading>

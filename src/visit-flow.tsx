@@ -131,6 +131,7 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
           if (selected instanceof File) void pick(selected);
           else { setFile(undefined); setDraft(undefined); setError(""); }
         }}/>
+      {ready && <p className="meta">Salus reads JPEG, PNG and WebP receipts.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {pending && <p className="meta" role="status">{pending}</p>}
       {draft && <ReceiptFields draft={draft}/>}
@@ -409,13 +410,12 @@ export default function VisitFlow({upload}:{upload:boolean}) {
     return () => window.clearInterval(timer);
   }, [activeProvider, reload]);
 
-  return <main className={`app receipt-app${activeProvider ? " receipt-app-live" : ""}`}>
+  return <main className={`app receipt-app receipt-workspace${activeProvider ? " receipt-app-live" : ""}`}>
     <SalusNavigation active="receipts"/>
     {error && <p className="error" role="alert">{error}</p>}
     {!data && !error && <p className="meta" role="status">Loading…</p>}
     {data && visitId && !visit && <p>Receipt unavailable.</p>}
     {data && (visitId ? visit && (upload || !file) : true) && <Intake visit={visit} data={data}/>}
-    {data && !visitId && <Button href="/inbox?view=test" size="md" label="Try a sample receipt"/>}
     {data && visit && file && !upload && <>
       <Card className="receipt-panel">
         <Heading level={1}>{visit.provider}</Heading>

@@ -10,7 +10,7 @@ const date=new Intl.DateTimeFormat("en-IE",{dateStyle:"medium",timeZone:"Europe/
 export function notificationsPage() {
   const {key}=pushStatus();
   const reminders=receiptReminders();
-  return renderToStaticMarkup(<main className="app receipt-app" data-notification-key={key}>
+  return renderToStaticMarkup(<main className="app receipt-app receipt-workspace" data-notification-key={key}>
     <SalusNavigation active="notifications"/>
     <header className="receipt-heading"><Heading level={1}>Notifications</Heading></header>
     <section className="receipt-panel">
