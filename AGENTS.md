@@ -1,5 +1,6 @@
 # Salus UI
 
+<!-- ASTRYX:START -->
 Use Meta's Astryx Neutral theme for Salus-owned screens. The pinned packages are
 `@astryxdesign/core`, `@astryxdesign/theme-neutral`, and `@astryxdesign/cli`.
 
@@ -10,3 +11,4 @@ Use Meta's Astryx Neutral theme for Salus-owned screens. The pinned packages are
   for both the receipts app and the guest test setup.
 - Use `npm exec -- astryx component <Name>` to check the installed component API
   and `npm exec -- astryx doctor --built .` to check the design-system setup.
+<!-- ASTRYX:END -->
