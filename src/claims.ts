@@ -236,7 +236,7 @@ export async function runClaimDemo(upload?:ReceiptFile|null) {
     const filled=new Set<string>();
     let receiptAttached=false;
     let submitted=false;
-    await runClaimAgent(async({op,index,field,dateStyle})=>{
+    const run=await runClaimAgent(async({op,index,field,dateStyle})=>{
       if (op==="case") return {treatment:values.treatment};
       if (op==="inspect") {
         const page=await claimBrowser<Portal>(demo,{op});
@@ -272,6 +272,6 @@ export async function runClaimDemo(upload?:ReceiptFile|null) {
     }
     const frame=await browserFrame(demo).catch(()=>null);
     const preview=frame?.image && frame.type ? {type:frame.type,image:frame.image.toString("base64")} : undefined;
-    return {reference,paid,settlement,unreimbursed:paid-settlement,preview,values,receipt};
+    return {reference,paid,settlement,unreimbursed:paid-settlement,preview,values,receipt,copilot:run?.session};
   });
 }

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { normalizeEmail, verifyEmailCode, signedIn, sessionCookie, signOut, createInvite, listAccounts } from "./auth";
@@ -19,7 +20,7 @@ import { maximumBytes, uploadedScreenshot } from "./receipt-file";
 import { mailIcon, salusBrand, testSetupIcon } from "./salus-html";
 import { publicOrigin as origin } from "./origin";
 import { clearGoogleSignIn, finishGoogleSignIn, googleSignInReady, startGoogleSignIn } from "./google-signin";
-import { connectNativeCopilot, disconnectNativeCopilot, nativeCopilotEnabled, nativeCopilotReady } from "./copilot-session";
+import { connectNativeCopilot, disconnectNativeCopilot, hasDemoCopilotToken, nativeCopilotEnabled, nativeCopilotReady, withGuestCopilot } from "./copilot-session";
 
 const port = Number(process.env.PORT || 5292);
 const prefix = "/inbox";
@@ -56,18 +57,24 @@ const security = {
 };
 const limits = new Map<string, { attempts: number; expires: number }>();
 const globalLimit = { attempts: 0, expires: 0 };
+const guestLimits = new Map<string, { attempts: number; expires: number }>();
+const guestLimit = { attempts: 0, expires: 0 };
+const demoBudget = { remaining: 20, expires: 0 };
+let guestDemoRunning=false;
 const limitWindow = 15 * 60_000;
 
-function allowAttempt(req: IncomingMessage) {
+function allowAttempt(req: IncomingMessage, guest = false) {
+  const attempts=guest ? guestLimits : limits;
+  const total=guest ? guestLimit : globalLimit;
   const now = Date.now();
-  for (const [key, entry] of limits) if (entry.expires <= now) limits.delete(key);
-  if (globalLimit.expires <= now) Object.assign(globalLimit, { attempts: 0, expires: now + limitWindow });
+  for (const [key, entry] of attempts) if (entry.expires <= now) attempts.delete(key);
+  if (total.expires <= now) Object.assign(total, { attempts: 0, expires: now + limitWindow });
   const key = String(req.headers["cf-connecting-ip"] || req.socket.remoteAddress || "");
-  const entry = limits.get(key) ?? { attempts: 0, expires: now + limitWindow };
-  if (entry.attempts >= 8 || globalLimit.attempts >= 60) return false;
+  const entry = attempts.get(key) ?? { attempts: 0, expires: now + limitWindow };
+  if (entry.attempts >= 8 || total.attempts >= 60) return false;
   entry.attempts++;
-  globalLimit.attempts++;
-  limits.set(key, entry);
+  total.attempts++;
+  attempts.set(key, entry);
   return true;
 }
 
@@ -150,7 +157,8 @@ const server = createServer(async (req, res) => {
     for (const [key, value] of Object.entries(req.headers)) if (value) headers.set(key, Array.isArray(value) ? value.join(", ") : value);
     if (req.method === "POST" && ((headers.has("Origin") && headers.get("Origin") !== origin) || headers.get("Sec-Fetch-Site") === "cross-site")) return json(res, 403, { error: "Request origin does not match." });
     const isApi = path === "/api";
-    const body = req.method === "POST" ? await bufferBody(req, isApi || path==="/claim-demo" ? maximumBytes + 65_536 : path==="/puter/session" ? 200_000 : 4096) : undefined;
+    const receiptDemo=path==="/claim-demo" && headers.get("Content-Type")?.startsWith("multipart/form-data");
+    const body = req.method === "POST" ? await bufferBody(req, isApi || receiptDemo ? maximumBytes + 65_536 : path==="/puter/session" ? 200_000 : 4096) : undefined;
     const request = new Request(url, { method: req.method, headers, body });
 
     if (isApi && (req.method === "GET" || req.method === "POST")) {
@@ -220,29 +228,50 @@ const server = createServer(async (req, res) => {
       });
     }
     if (path==="/claim-demo" && ["GET","POST"].includes(req.method || "")) {
-      if (!account) {
-        if (req.method==="POST") return json(res,401,{error:"Sign in to run the sample claim."});
-        res.writeHead(303,{...security,Location:"/inbox?next=claim-demo"});
-        return res.end();
-      }
-      return withTenant(account.id,async()=>{
-        if (!demoAvailable()) {
+      const guest=!account;
+      const tenant=account?.id ?? randomUUID();
+      return withTenant(tenant,async()=>{
+        const available=guest ? nativeCopilotEnabled() && browserAvailable(tenant) : demoAvailable();
+        if (!available) {
           if (req.method==="POST") return json(res,503,{error:"The Copilot claim runner is unavailable."});
-          const needsCopilot=nativeCopilotEnabled() && !nativeCopilotReady();
+          const needsCopilot=!guest && nativeCopilotEnabled() && !nativeCopilotReady();
           return send(res,needsCopilot?200:503,html(`<main class="app receipt-app"><header class="receipt-header">${salusBrand}<a href="/inbox/test-setup">Test receipts</a></header><section class="receipt-panel"><h1>Test receipt</h1>${needsCopilot ? '<a class="primary flow-button" href="/inbox/connections?next=claim-demo#copilot-connection">Connect Copilot</a>' : '<p>Test claims are temporarily unavailable.</p>'}</section></main>`),"text/html; charset=utf-8");
         }
         if (req.method==="GET") return send(res,200,html(`
 <main class="app receipt-app"><header class="receipt-header">${salusBrand}<a href="/inbox/test-setup">Test receipts</a></header>
-<section class="receipt-panel"><h1>Test receipt</h1>
-<form id="sample-claim" class="form"><label>Receipt image <input name="file" type="file" accept="image/png,image/jpeg,image/webp"></label><p class="meta">Use the sample receipt or send a test image to GitHub Copilot.</p><button class="primary">Run test claim</button></form>
+<section class="receipt-panel"><h1>Try a claim with Copilot</h1>
+<form id="sample-claim" class="form" method="post" action="/inbox/claim-demo"${guest?' data-guest':' enctype="multipart/form-data"'}>
+${guest ? `<p class="meta">Run the receipt agent against the sample insurer. Salus provides the test receipt.</p>
+${hasDemoCopilotToken ? "" : '<label>GitHub Copilot token<input name="token" type="password" maxlength="270" autocomplete="off" required></label><p class="meta">Use a fine-grained token with Copilot Requests permission. It is used for this run.</p>'}`
+  : '<label>Receipt image <input name="file" type="file" accept="image/png,image/jpeg,image/webp"></label><p class="meta">Use the sample receipt or send a test image to GitHub Copilot.</p>'}
+<button class="primary">Run test claim</button></form>
 <p id="sample-status" role="status" class="meta"></p><div id="sample-outcome" hidden><dl class="facts">
+<div id="sample-copilot-outcome" hidden><dt>Copilot session</dt><dd id="sample-copilot"></dd></div>
 <div><dt>Sample claim reference</dt><dd id="sample-reference"></dd></div>
 <div><dt>Receipt amount</dt><dd id="sample-paid"></dd></div>
 <div><dt>Sample insurer settlement</dt><dd id="sample-settlement"></dd></div>
 <div><dt>Expense for Revenue review</dt><dd id="sample-unreimbursed"></dd></div>
 <div id="sample-revenue-outcome" hidden><dt>Revenue test reference</dt><dd id="sample-revenue-reference"></dd></div>
-</dl></div></section></main>`,'<script type="module" src="/inbox/claim-demo.js"></script>'),"text/html; charset=utf-8");
+</dl><img id="sample-confirmation" class="receipt-demo-confirmation" alt="Sample insurer confirmation" hidden></div></section></main>`,'<script type="module" src="/inbox/claim-demo.js"></script>'),"text/html; charset=utf-8",{"Content-Security-Policy":security["Content-Security-Policy"]+"; img-src 'self' blob:"});
         if (headers.get("Origin")!==origin) return json(res,403,{error:"Run the sample from Valetodo."});
+        if (guest) {
+          if (!headers.get("Content-Type")?.startsWith("application/json")) return json(res,415,{error:"The guest demo uses the built-in sample receipt."});
+          const data=await request.json().catch(()=>null);
+          if (guestDemoRunning) return json(res,429,{error:"A guest claim is running. Try again shortly."});
+          if (!allowAttempt(req,true)) return json(res,429,{error:"The guest demo has reached its request limit. Try again later."});
+          if (demoBudget.expires<=Date.now()) Object.assign(demoBudget,{remaining:20,expires:Date.now()+24*60*60_000});
+          if (hasDemoCopilotToken && demoBudget.remaining<=0) return json(res,429,{error:"Today's guest claims have all been used."});
+          if (hasDemoCopilotToken) demoBudget.remaining--;
+          guestDemoRunning=true;
+          try {
+            const result=await withGuestCopilot(data?.token,()=>runClaimDemo().catch(()=>null));
+            if (!result || !result.copilot) return json(res,422,{error:"The sample insurer did not confirm the test claim."});
+            const {values,receipt,...outcome}=result;
+            return json(res,200,outcome);
+          } catch (error) {
+            return json(res,422,{error:error instanceof Error ? error.message : "Copilot could not start a guest run."});
+          } finally { guestDemoRunning=false; }
+        }
         let upload;
         if (headers.get("Content-Type")?.startsWith("multipart/form-data")) {
           try { upload=await uploadedScreenshot((await request.formData()).get("file")); }

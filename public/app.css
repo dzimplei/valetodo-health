@@ -347,6 +347,8 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh;background:#e7e5e4}
 .receipt-panel .form{margin-top:0;max-width:420px}
 .receipt-panel .form label{min-width:0}
 .receipt-panel .form button,.receipt-panel .flow-button{justify-self:start}
+.receipt-demo-confirmation{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
+.receipt-demo-confirmation[hidden]{display:none}
 .receipt-list{list-style:none;padding:0;margin-top:0;overflow:hidden}
 .receipt-list li+li{border-top:1px solid var(--line)}
 .receipt-list a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;padding:12px 16px;text-decoration:none;color:var(--ink)}

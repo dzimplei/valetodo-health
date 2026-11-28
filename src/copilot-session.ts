@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createConnection } from "node:net";
 import { createInterface } from "node:readline";
 import { z } from "zod";
@@ -7,9 +8,13 @@ const connector = "copilot-connection.vd";
 const connecting=new Set<string>();
 const socket = process.env.VALETODO_COPILOT_SOCKET;
 const model = process.env.VALETODO_COPILOT_MODEL;
+const tokenPattern=/^github_pat_[A-Za-z0-9_]{25,255}$/;
+const guestCopilot=new AsyncLocalStorage<{token:string;model?:string}>();
+const demoToken=process.env.VALETODO_DEMO_COPILOT_TOKEN;
+export const hasDemoCopilotToken=Boolean(demoToken && tokenPattern.test(demoToken));
 const connected = () => privateJson<{token:string;model?:string}>(connector);
 export const nativeCopilotEnabled = () => Boolean(socket);
-export const nativeCopilotReady = () => Boolean(socket && connected());
+export const nativeCopilotReady = () => Boolean(socket && (guestCopilot.getStore() || connected()));
 export const nativeCopilotStatus = () => ({enabled:nativeCopilotEnabled(), connected:nativeCopilotReady()});
 
 type Mode = "read" | "insurance" | "revenue" | "check";
@@ -55,14 +60,24 @@ async function run(options:Options, token:string, selectedModel=model) {
 }
 
 export async function runNativeCopilot(options:Options) {
-  const auth=connected();
+  const guest=guestCopilot.getStore();
+  if (guest && options.mode!=="insurance") throw Error("Guests can run one sample insurance claim.");
+  const auth=guest ?? connected();
   if (!auth) throw Error("Connect GitHub Copilot in Settings.");
   return run(options,auth.token,model || auth.model);
 }
 
+export async function withGuestCopilot<T>(provided:unknown, task:()=>Promise<T>) {
+  const token=hasDemoCopilotToken ? demoToken : provided;
+  if (typeof token!=="string" || !tokenPattern.test(token)) throw Error("Enter a fine-grained GitHub token with Copilot Requests permission.");
+  const checked=await run({mode:"check"},token).catch(()=>null);
+  if (!checked?.reply || checked.reply.length>120) throw Error("GitHub Copilot did not accept the demo connection.");
+  return guestCopilot.run({token,model:checked.reply},task);
+}
+
 export async function connectNativeCopilot(token:unknown) {
   const account=accountId();
-  if (typeof token!=="string" || !/^github_pat_[A-Za-z0-9_]{25,255}$/.test(token)) return false;
+  if (typeof token!=="string" || !tokenPattern.test(token)) return false;
   if (connecting.has(account)) return false;
   connecting.add(account);
   try {
