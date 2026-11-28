@@ -5,6 +5,7 @@ import { SalusNavigation } from "./salus-ui";
 import type { Insurer } from "./insurers";
 import type { CopilotTrace } from "./copilot-session";
 import type { ClaimApproval } from "./claim-approval";
+import type { AgentActivityItem } from "./agent-activity";
 
 export type Visit = {
   id: string;
@@ -22,9 +23,10 @@ export type Attachment = { id: string; visit_id: string; name: string; mime: str
 export type InboxData = {
   visits: Visit[];
   files: Attachment[];
-  claims?: {browser: boolean; agent: boolean; insurer: Insurer | null; runs: {visit_id: string; state: string}[]};
+  claims?: {browser: boolean; agent: boolean; insurer: Insurer | null; runs: {visit_id: string; state: string; insurer: Exclude<Insurer,"other">}[]};
   copilot?: {read: CopilotTrace | null} | null;
   approvals?: ClaimApproval[];
+  activity?: AgentActivityItem[];
   revenue?: {state: "running" | "saving" | "saved" | "sign_in" | "review" | "unknown" | "unavailable"} | null;
 };
 
@@ -116,7 +118,7 @@ export default function History() {
         const file = data?.files.find(item => item.visit_id === visit.id);
         const state = data?.claims?.runs.find(run => run.visit_id === visit.id)?.state;
         const tax=taxStatus(visit);
-        return <li key={visit.id}><a href={`/inbox/${file ? "claim" : "receipt"}?visit=${visit.id}`}>
+        return <li key={visit.id}><a href={`/inbox?visit=${visit.id}${file ? "" : "&upload=1"}`}>
           <span><strong>{visit.provider}</strong><small className="meta">{date.format(new Date(visit.occurred_at))} · {insuranceStatus(visit, state)}</small>
             {tax && <small className="meta">{tax}</small>}</span>
           {visit.amount !== null && <strong>{money(visit.amount)}</strong>}

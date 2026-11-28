@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { normalizeEmail, verifyEmailCode, signedIn, sessionCookie, signOut, createInvite, listAccounts } from "./auth";
 import { GET as inboxGet, POST as inboxPost } from "./inbox-api";
-import { connectionsPage, getConnections, saveInsurer, setWallet, disconnectWallet, finishSetup, setupComplete, skipSetup, portalsPage } from "./connections";
+import { connectionsPage, getConnections, saveInsurer, setWallet, disconnectWallet, finishSetup, setupComplete, skipSetup } from "./connections";
 import { withTenant } from "./storage";
 import { processAppointments } from "./appointments";
 import { disconnectGoogle, googleCallback, googleStart, isSource, processGoogle } from "./google";
@@ -12,14 +12,14 @@ import { hasPushDevice, processNotices, removePushDevice, setPushDevice, testNot
 import { notificationsPage } from "./notifications-page";
 import { emailSignInReady, requestEmailCode } from "./resend";
 import { privacyDemoPage, privacyDialog, privacyPage } from "./privacy";
-import { browserAvailable, browserCommand, browserFrame, browserStream, expireProviderSessions, isBrowserProvider, isTestBrowser, privateBrowserPage, puterBrowserPage } from "./provider-browser";
+import { browserAvailable, browserCommand, browserFrame, browserStream, claimViewSignal, expireProviderSessions, isBrowserProvider, isTestBrowser, privateBrowserPage, puterBrowserPage } from "./provider-browser";
 import { openPuter, puterOrigin, puterSession, revokePuter, servePuter, upgradePuter } from "./puter";
 import { receiveStripeWebhook, reconcileFeeCheckout } from "./billing";
 import { attachClaimReceipt, demoAvailable, runClaimDemo } from "./claims";
 import { runRevenueDemo } from "./revenue-claims";
 import { saveDemoActivity } from "./agent-activity";
 import { maximumBytes, uploadedScreenshot } from "./receipt-file";
-import { mailIcon, salusBrand, testSetupIcon, renderButton, renderTextInput } from "./salus-html";
+import { mailIcon, salusBrand, receiptNavigation, testSetupIcon, renderButton, renderTextInput } from "./salus-html";
 import { publicOrigin as origin } from "./origin";
 import { clearGoogleSignIn, finishGoogleSignIn, googleSignInReady, startGoogleSignIn } from "./google-signin";
 import { ClaimApprovalStopped, decideClaimApproval, waitForClaimApproval, type ApproveClaim } from "./claim-approval";
@@ -129,7 +129,7 @@ function authPage(signingOut = false, setup = false) {
 <form id="verify-code" method="post" action="/inbox/signin/verify" class="form" hidden>${renderTextInput({label:"Sign-in code",id:"sign-in-code",htmlName:"code",inputMode:"numeric",autoComplete:"one-time-code",controlClassName:"auth-code-control",pattern:"[0-9]{6}",maxLength:6,required:true})}${renderButton({label:"Verify code",variant:"primary",type:"submit"})}<button type="button" id="change-email" class="flow-text-button">Use another email or request a new code</button></form>
 <p id="auth-status" role="status" class="meta"></p>
 ${googleSignInReady ? '<button type="button" class="secondary auth-action" id="google-signin"><img src="/inbox/connector-icons/google.png" width="18" alt="">Sign in with Google</button>' : ""}
-${renderButton({label:"Skip and load test setup",href:"/inbox/test-setup",icon:testSetupIcon})}
+${renderButton({label:"Skip and load test setup",href:"/inbox?view=test",icon:testSetupIcon})}
 <a id="privacy-review" href="/inbox/privacy">Privacy and consent</a>`;
   return html(`<main class="app salus-shell flow-auth"${setup?' data-auth-next="connections"':""}><header class="topbar">${salusBrand}</header>
 <section class="detail flow-card auth-card" aria-labelledby="signin-heading">${content}</section></main>${privacyDialog(false,true)}`, '<script type="module" src="/inbox/auth.js"></script>');
@@ -163,9 +163,7 @@ const server = createServer(async (req, res) => {
     const path = url.pathname.slice(prefix.length) || "/";
     if (path === "/healthz" && req.method === "GET") return send(res, 200, "ok");
     if (path==="/test-setup" && req.method==="GET") {
-      return send(res,200,readFileSync(new URL("test-setup/index.html",assetRoot)),"text/html; charset=utf-8",{
-        "Content-Security-Policy":security["Content-Security-Policy"]+"; connect-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'",
-      });
+      return send(res,303,"","text/plain",{Location:"/inbox?view=test"});
     }
     const demoAsset=path.match(/^\/test-setup-assets\/assets\/([\w-]+\.(js|css))$/);
     if (demoAsset && (req.method==="GET" || req.method==="HEAD")) {
@@ -240,8 +238,8 @@ const server = createServer(async (req, res) => {
       });
       const account="account" in login ? login.account : undefined;
       const destination="afterSignIn" in login ? login.afterSignIn : undefined;
-      const next=destination==="claim-demo" ? "/inbox/claim-demo" : account
-        ? withTenant(account.id,setupComplete) ? destination ? "/inbox/"+destination : "/inbox"
+      const next=destination==="claim-demo" ? "/inbox?view=test" : account
+        ? withTenant(account.id,setupComplete) ? destination ? "/inbox?view="+destination : "/inbox"
           : "/inbox/connections"+(destination ? "?next="+destination : "")
         : "/inbox/setup?google=signin-error&reason="+("problem" in login ? login.problem : "retry");
       res.writeHead(303,{...security,Location:next,"Set-Cookie":account ? [clearGoogleSignIn,sessionCookie(account)] : clearGoogleSignIn});
@@ -277,21 +275,24 @@ const server = createServer(async (req, res) => {
       return decideClaimApproval(body,account?.id ?? null,"demo")
         ? json(res,200,{ok:true}) : json(res,409,{error:"This approval request is no longer active."});
     }
-    if (path==="/claim-demo" && ["GET","POST"].includes(req.method || "")) {
+    if (path==="/claim-demo" && req.method==="GET") return send(res,303,"","text/plain",{Location:"/inbox?view=test"});
+    if ((path==="/claim-demo" && req.method==="POST") ||
+        (path==="/" && req.method==="GET" && url.searchParams.get("view")==="test")) {
       const guest=!account;
       const tenant=account?.id ?? randomUUID();
       return withTenant(tenant,async()=>{
         const available=demoAvailable();
+        const navigation=guest ? `<header class="receipt-header">${salusBrand}<a href="/inbox">Sign in</a></header>` : receiptNavigation;
         if (!available) {
-          if (req.method==="POST") return json(res,503,{error:"The Codex claim runner is unavailable."});
-          return send(res,200,html(`<main class="app receipt-app claim-demo"><header class="receipt-header">${salusBrand}<a href="/inbox/test-setup">Test receipts</a></header><section class="receipt-panel"><h1>Test receipt</h1><p>The Codex receipt agent is temporarily unavailable.</p></section></main>`),"text/html; charset=utf-8");
+          if (req.method==="POST") return json(res,503,{error:"The Salus test claim is unavailable."});
+          return send(res,200,html(`<main class="app receipt-app claim-demo">${navigation}<section class="receipt-panel"><h1>Test receipt</h1><p>The Salus test claim is temporarily unavailable.</p></section></main>`),"text/html; charset=utf-8");
         }
         if (req.method==="GET") return send(res,200,html(`
-<main class="app receipt-app claim-demo"><header class="receipt-header">${salusBrand}<a href="/inbox/test-setup">Test receipts</a></header>
+<main class="app receipt-app claim-demo">${navigation}
 <div class="claim-demo-layout"><section class="receipt-panel"><h1>Try a test claim</h1>
 <form id="sample-claim" class="form" method="post" action="/inbox/claim-demo"${guest?' data-guest':' enctype="multipart/form-data"'}>
 ${guest ? '<p class="meta">Use a built-in test receipt to try the sample insurer and Revenue.</p>'
-  : '<label>Receipt image <input name="file" type="file" accept="image/png,image/jpeg,image/webp"></label><p class="meta">Use the sample receipt or send a test image to Codex.</p>'}
+  : '<label>Receipt image <input name="file" type="file" accept="image/png,image/jpeg,image/webp"></label><p class="meta">Use the sample receipt or add a synthetic test image.</p>'}
 ${renderButton({label:"Run test claim",variant:"primary",type:"submit"})}</form>
 <p id="sample-status" role="status" class="meta"></p>
 <section id="sample-approval" aria-labelledby="sample-approval-title" hidden>
@@ -300,7 +301,6 @@ ${renderButton({label:"Approve submission",variant:"primary",type:"button",id:"s
 ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
 </div></section>
 <div id="sample-outcome" hidden><dl class="facts">
-<div id="sample-copilot-outcome" hidden><dt>Codex session</dt><dd id="sample-copilot"></dd></div>
 <div><dt>Sample claim reference</dt><dd id="sample-reference"></dd></div>
 <div><dt>Receipt amount</dt><dd id="sample-paid"></dd></div>
 <div><dt>Sample insurer settlement</dt><dd id="sample-settlement"></dd></div>
@@ -405,20 +405,27 @@ ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
           const usePuter=puterOrigin();
           const engine=url.searchParams.get("engine");
           const setup=url.searchParams.get("setup")==="1";
-          if (usePuter && !attachment && !taxVisit && engine!=="chromium" && (provider!=="irish-life-health" || engine==="puter")) {
-            return send(res,200,html(puterBrowserPage(provider,usePuter,setup),'<script type="module" src="/inbox/puter-browser.js"></script>'),
+          const signingIn=url.searchParams.get("signin")==="1";
+          const returnVisit=attachment?.visit ?? (provider==="revenue" && uuid.test(taxVisit) ? taxVisit : undefined);
+          if (usePuter && (signingIn || !attachment && !taxVisit) && engine!=="chromium" &&
+              (provider!=="irish-life-health" || engine==="puter")) {
+            return send(res,200,html(puterBrowserPage(provider,usePuter,setup,returnVisit,attachment?.receipt),'<script type="module" src="/inbox/puter-browser.js"></script>'),
               "text/html; charset=utf-8",{"Content-Security-Policy":security["Content-Security-Policy"]+"; frame-src "+usePuter});
           }
           return send(res,200,html(privateBrowserPage(provider,attachment,provider==="revenue" && uuid.test(taxVisit) ? taxVisit : undefined,url.searchParams.get("manage")==="1",setup),'<script type="module" src="/inbox/private-browser.js"></script>'),
             "text/html; charset=utf-8",{"Content-Security-Policy":policy});
         }
+        const activityVisit=url.searchParams.get("activityVisit");
+        const activity=activityVisit===null ? undefined : claimViewSignal(activityVisit,provider);
+        if (activityVisit!==null && !activity) return send(res,409,"Salus is not showing this browser.");
         if (path==="/private-browser/stream") {
           if (headers.get("Sec-Fetch-Site")==="cross-site") return send(res,403,"Open the stream from Valetodo.");
           const abort=new AbortController();
           const check=setInterval(()=>{if (!signedIn(request)) res.destroy();},10_000);
           check.unref();
           res.once("close",()=>{clearInterval(check);abort.abort();});
-          const stream=await browserStream(provider,abort.signal).catch(()=>undefined);
+          const signal=activity ? AbortSignal.any([abort.signal,activity]) : abort.signal;
+          const stream=await browserStream(provider,signal).catch(()=>undefined);
           if (res.destroyed) { stream?.destroy(); return; }
           if (stream?.statusCode!==200 || stream.headers["content-type"]!=="text/event-stream") {
             stream?.resume();
@@ -433,6 +440,7 @@ ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
         }
         if (path!=="/private-browser/frame") return send(res,404,"Not found.");
         const frame=await browserFrame(provider).catch(()=>({status:503,image:undefined,host:undefined,type:undefined,cursor:undefined}));
+        if (activity?.aborted) return send(res,409,"Salus is not showing this browser.");
         if (frame.status!==200 || !frame.image || !frame.type) return send(res,frame.status===200?503:frame.status,"Private browser is unavailable.");
         return send(res,200,frame.image,frame.type,{"X-Valetodo-Portal":frame.host??"","X-Valetodo-Cursor":frame.cursor??"","Cross-Origin-Resource-Policy":"same-origin"});
       });
@@ -487,12 +495,14 @@ ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
       const loggedIn = Boolean(account);
       if (path === "/privacy") return send(res,200,html(privacyPage(puterOrigin())),"text/html; charset=utf-8");
       if (path === "/privacy-demo") return send(res,200,html(privacyDemoPage(),'<script type="module" src="/inbox/privacy-demo.js"></script>'),"text/html; charset=utf-8");
-      if (path === "/history" || path === "/notifications") {
-        const next=path.slice(1);
+      const view=url.searchParams.get("view");
+      if (path === "/history" || path === "/notifications" || path==="/" && (view==="history" || view==="notifications")) {
+        const next=path==="/" ? view : path.slice(1);
         if (!account || !withTenant(account.id,setupComplete)) {
           return send(res,303,"","text/plain",{Location:(account ? "/inbox/connections" : "/inbox")+"?next="+next});
         }
-        return path === "/notifications"
+        if (path!=="/") return send(res,303,"","text/plain",{Location:"/inbox?view="+next});
+        return next === "notifications"
           ? withTenant(account.id,()=>send(res,200,html(notificationsPage(),'<script type="module" src="/inbox/notifications-page.js"></script>'),"text/html; charset=utf-8"))
           : send(res,200,html('<div id="root"></div>','<script type="module" src="/inbox/app.js"></script>'),"text/html; charset=utf-8");
       }
@@ -512,15 +522,12 @@ ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
           res.writeHead(303,{...security,Location:(account?"/inbox/connections":"/inbox")+"?"+next});
           return res.end();
         }
-        return send(res,200,html('<div id="root"></div>','<script type="module" src="/inbox/app.js"></script>'),"text/html; charset=utf-8",
-          {"Content-Security-Policy":security["Content-Security-Policy"]+"; img-src 'self' blob:"});
+        const receipt=new URLSearchParams(url.searchParams);
+        if (path==="/receipt" && visit) receipt.set("upload","1");
+        return send(res,303,"","text/plain",{Location:"/inbox"+(receipt.size?"?"+receipt:"")});
       }
       if (path === "/portals") {
-        if (!account) {
-          res.writeHead(303,{...security,Location:"/inbox?next=portals"});
-          return res.end();
-        }
-        return send(res,200,html(portalsPage(browserAvailable(account.id))),"text/html; charset=utf-8");
+        return send(res,303,"","text/plain",{Location:"/inbox/connections"});
       }
       if (path === "/") {
         if (!account) return send(res,200,authPage(),"text/html; charset=utf-8");
@@ -528,7 +535,8 @@ ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
           res.writeHead(303,{...security,Location:"/inbox/connections"});
           return res.end();
         }
-        return send(res, 200, html('<div id="root"></div>', '<script type="module" src="/inbox/app.js"></script>'), "text/html; charset=utf-8");
+        return send(res,200,html('<div id="root"></div>','<script type="module" src="/inbox/app.js"></script>'),"text/html; charset=utf-8",
+          {"Content-Security-Policy":security["Content-Security-Policy"]+"; img-src 'self' blob:"});
       }
       if (path === "/setup") {
         if (account) return send(res,303,"","text/plain",{Location:withTenant(account.id,setupComplete) ? "/inbox" : "/inbox/connections"});

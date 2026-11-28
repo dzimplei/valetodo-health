@@ -9,13 +9,15 @@ import { SalusNavigation } from "./salus-ui";
 import { insurers, revenuePortal, treatments, type Insurer } from "./insurers";
 import type { ReceiptReading } from "./claim-agent";
 import type { ClaimApproval } from "./claim-approval";
+import type { Provider } from "./provider-browser";
+import { watchPortal } from "../public/portal-stream.js";
 
 const route = new URLSearchParams(location.search);
 const visitId = route.get("visit") ?? "";
 const receiptId = route.get("receipt");
 const receiptTypes = "image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.heic,.heif";
 const canRead = (mime:string) => /^image\/(?:jpeg|png|webp)$/.test(mime);
-const receiptPath = (id:string, file?:string) => "/inbox/claim?" + new URLSearchParams(file ? {visit:id,receipt:file} : {visit:id});
+const receiptPath = (id:string, file?:string) => "/inbox?" + new URLSearchParams(file ? {visit:id,receipt:file} : {visit:id});
 const problemText = (problem:unknown) => problem instanceof Error ? problem.message : "Could not save. Try again.";
 
 type ClaimFields = {practitioner:string; date:string; amount?:number; treatment:string};
@@ -74,7 +76,7 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
       setDraft({});
       return;
     }
-    setPending("Reading receipt…");
+    setPending("Salus is reading your receipt…");
     try {
       const form = new FormData();
       form.set("file", selected);
@@ -129,7 +131,6 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
           if (selected instanceof File) void pick(selected);
           else { setFile(undefined); setDraft(undefined); setError(""); }
         }}/>
-      {ready && <p className="meta">Codex reads JPEG, PNG and WebP receipts.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {pending && <p className="meta" role="status">{pending}</p>}
       {draft && <ReceiptFields draft={draft}/>}
@@ -228,7 +229,7 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
   const uncertain = visit.status === "submission_unknown";
   const final = unreimbursed(visit);
   const portal = insurer && insurer !== "other" && data.claims?.browser
-    ? `/inbox/private-browser?provider=${insurer}&open=1&visit=${visit.id}&receipt=${file.id}`
+    ? `/inbox/private-browser?provider=${insurer}&open=1&visit=${visit.id}&receipt=${file.id}${state==="sign_in"?"&signin=1":""}`
     : insurer ? insurers[insurer].claims : undefined;
 
   useEffect(() => {
@@ -239,7 +240,7 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
     if (hasRead.current || route.get("read") !== "1" || !data.claims?.agent || !canRead(file.mime) || visit.status !== "receipt_received" || running) return;
     hasRead.current = true;
     void (async () => {
-      setPending("Reading receipt…");
+      setPending("Salus is reading your receipt…");
       try { setDraft(await request<ReceiptReading>("?action=read-receipt", {id:visit.id,receipt:file.id})); }
       catch { setError("Couldn’t read this receipt. Check the details below."); }
       finally { setPending(""); }
@@ -277,7 +278,7 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
             <Button variant="primary" size="lg" type="submit" isDisabled={Boolean(pending)} label={pending || "Prepare insurer claim"}/>
           </form>
         : data.claims?.agent ? <Button size="lg" href="/inbox/connections?step=insurer" label="Connect insurer"/>
-          : <p className="meta">The receipt agent is temporarily unavailable.</p>)}
+          : <p className="meta">Salus can’t prepare this claim right now.</p>)}
       {(uncertain || visit.status === "receipt_received") && <InsurerOutcome visit={visit} insurer={insurer} waiting={false} reload={reload}/>}
     </>}
   </ClaimSection>;
@@ -292,7 +293,7 @@ function Tax({visit, file, data, reload}:{visit:Visit;file:Attachment;data:Inbox
   const state = data.revenue?.state;
   const approval = data.approvals?.find(item => item.kind === "revenue");
   const running = state === "running" || state === "saving";
-  const portal = data.claims?.browser ? `/inbox/private-browser?provider=revenue&open=1&taxVisit=${visit.id}` : revenuePortal;
+  const portal = data.claims?.browser ? `/inbox/private-browser?provider=revenue&open=1&taxVisit=${visit.id}${state==="sign_in"?"&signin=1":""}` : revenuePortal;
   const automated = Boolean(data.claims?.agent && data.claims?.browser);
   const eligibleValue = eligibleInput ?? ((visit.tax_eligible ?? balance ?? 0) / 100).toFixed(2);
   const willSend = automated && category === "general" && toCents(eligibleValue) === balance;
@@ -342,6 +343,51 @@ function Tax({visit, file, data, reload}:{visit:Visit;file:Attachment;data:Inbox
   </ClaimSection>;
 }
 
+function LiveActivity({provider,visit}:{provider:Provider;visit:string}) {
+  const [frame,setFrame]=useState<{url:string;point:number[]|null}>();
+  useEffect(()=>{
+    let previous:string|undefined;
+    const stop=watchPortal(provider,{
+      activityVisit:visit,waitForOpen:true,
+      onFrame(image:Blob,{cursor}:{cursor:string}) {
+        const url=URL.createObjectURL(image);
+        const point=/^\d{1,3}(?:\.\d+)?,\d{1,3}(?:\.\d+)?$/.test(cursor) ? cursor.split(",").map(Number) : null;
+        setFrame({url,point:point?.every(value=>value<=100) ? point : null});
+        if (previous) URL.revokeObjectURL(previous);
+        previous=url;
+      },
+    });
+    return ()=>{stop();if (previous) URL.revokeObjectURL(previous);};
+  },[provider,visit]);
+  const portal=provider==="revenue"?"Revenue":insurers[provider].name;
+  return <Card className="receipt-panel receipt-live" aria-label="Live Salus activity">
+    <Heading level={2}>Salus is handling this</Heading>
+    <p className="meta" role="status">{frame ? `${portal} · Live browser` : `Opening ${portal}…`}</p>
+    {frame && <div className="claim-demo-screen">
+      <img className="receipt-demo-confirmation" src={frame.url} alt={`Live ${portal} browser`}/>
+      {frame.point && <span className="claim-demo-cursor" aria-hidden="true"
+        style={{left:frame.point[0]+"%",top:frame.point[1]+"%"}}/>}
+    </div>}
+  </Card>;
+}
+
+function ReceiptActivity({activity}:{activity:NonNullable<InboxData["activity"]>}) {
+  if (!activity.length) return null;
+  return <Card className="receipt-panel">
+    <Heading level={2}>Salus activity</Heading>
+    {activity.map(item=>{
+      const title=item.kind==="insurer_submitted" ? "Insurer claim submitted" : "Receipt added to Revenue";
+      const screenshot="/inbox/api?agentScreenshot="+item.id;
+      return <div key={item.id} className="receipt-activity-item">
+        <p><strong>{title}</strong>{item.reference && <small className="meta"> · {item.reference}</small>}</p>
+        {item.screenshot && <a href={screenshot} target="_blank" rel="noopener">
+          <img className="receipt-demo-confirmation" src={screenshot} alt={title+" confirmation"} loading="lazy"/>
+        </a>}
+      </div>;
+    })}
+  </Card>;
+}
+
 export default function VisitFlow({upload}:{upload:boolean}) {
   const [data, setData] = useState<InboxData>();
   const [error, setError] = useState("");
@@ -355,20 +401,21 @@ export default function VisitFlow({upload}:{upload:boolean}) {
   const visit = data?.visits.find(item => item.id === visitId && item.status !== "dismissed");
   const files = data?.files.filter(item => item.visit_id === visit?.id) ?? [];
   const file = files.find(item => item.id === receiptId) ?? files[0];
-  const running = data?.claims?.runs.some(run => run.visit_id === visitId && ["running", "submitting"].includes(run.state)) ||
-    data?.revenue?.state === "running" || data?.revenue?.state === "saving";
+  const activeClaim = data?.claims?.runs.find(run => run.visit_id === visitId && ["running", "submitting"].includes(run.state));
+  const activeProvider = activeClaim?.insurer ?? (data?.revenue?.state === "running" || data?.revenue?.state === "saving" ? "revenue" : null);
   useEffect(() => {
-    if (!running) return;
+    if (!activeProvider) return;
     const timer = window.setInterval(() => void reload(), 1500);
     return () => window.clearInterval(timer);
-  }, [running, reload]);
+  }, [activeProvider, reload]);
 
-  return <main className="app receipt-app">
-    <SalusNavigation active={upload ? "receipts" : "history"}/>
+  return <main className={`app receipt-app${activeProvider ? " receipt-app-live" : ""}`}>
+    <SalusNavigation active="receipts"/>
     {error && <p className="error" role="alert">{error}</p>}
     {!data && !error && <p className="meta" role="status">Loading…</p>}
     {data && visitId && !visit && <p>Receipt unavailable.</p>}
     {data && (visitId ? visit && (upload || !file) : true) && <Intake visit={visit} data={data}/>}
+    {data && !visitId && <Button href="/inbox?view=test" size="md" label="Try a sample receipt"/>}
     {data && visit && file && !upload && <>
       <Card className="receipt-panel">
         <Heading level={1}>{visit.provider}</Heading>
@@ -377,8 +424,14 @@ export default function VisitFlow({upload}:{upload:boolean}) {
           {files.map(item => <a key={item.id} href={`/inbox/api?attachment=${item.id}`}>{files.length > 1 ? item.name : "View receipt"}</a>)}
         </div>
       </Card>
-      <Insurance key={file.id} visit={visit} file={file} data={data} reload={reload}/>
-      <Tax key={file.id} visit={visit} file={file} data={data} reload={reload}/>
+      <div className="receipt-detail-layout">
+        {activeProvider && <LiveActivity key={activeProvider} provider={activeProvider} visit={visit.id}/>}
+        <div>
+          <Insurance key={file.id} visit={visit} file={file} data={data} reload={reload}/>
+          <Tax key={file.id} visit={visit} file={file} data={data} reload={reload}/>
+          <ReceiptActivity activity={data.activity ?? []}/>
+        </div>
+      </div>
     </>}
   </main>;
 }

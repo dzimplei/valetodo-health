@@ -43,13 +43,13 @@ export function privacyDialog(demo = false, testSetup = false) {
 <p id="privacy-feedback" role="status" class="meta"></p>
 </form>
 <a class="flow-privacy-link" href="/inbox/privacy" target="_blank" rel="noopener">Read the full privacy notice</a>
-${testSetup ? '<a class="flow-privacy-link" href="/inbox/test-setup">Skip and load test setup</a>' : ""}
+${testSetup ? '<a class="flow-privacy-link" href="/inbox?view=test">Skip and load test setup</a>' : ""}
 </dialog>`;
 }
 
 export function privacyPage(browserOrigin:string | null) {
   const source=browserOrigin ? `<p><a href="${browserOrigin}/source.tar.gz">Download the private browser’s source code</a></p>` : "";
-  return `<main class="app auth privacy-page"><header class="topbar">${salusBrand}</header><section class="detail auth-card"><h1>Privacy and consent</h1><div class="privacy-scroll">${privacyDetails()}</div><p><a href="/inbox/privacy-demo">Try the synthetic demo</a></p>${source}</section></main>`;
+  return `<main class="app auth privacy-page"><header class="topbar">${salusBrand}</header><section class="detail auth-card"><h1>Privacy and consent</h1><div class="privacy-scroll">${privacyDetails()}</div>${source}</section></main>`;
 }
 
 export function privacyDemoPage() {

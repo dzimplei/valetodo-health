@@ -25,7 +25,7 @@ export function revenueOverview(visit?:string) {
   return visit ? db().prepare("SELECT state FROM revenue_runs WHERE visit_id=?").bind(visit).first<{state:State}>() : null;
 }
 
-async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptFile, approve:ApproveClaim,beforeSave:()=>boolean,onOpen?:()=>()=>void) {
+async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptFile, approve:ApproveClaim,beforeSave:()=>boolean,onOpen?:()=>()=>void,visit?:string) {
   const sandbox=provider==="demo-revenue";
   const account=accountId();
   const [year,month,day]=totals.date.split("-");
@@ -42,11 +42,12 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
   let lastAction: string | undefined;
   let availableActions: string[] = [];
   try {
-    await withClaimBrowser(provider,async()=>{
+    await withClaimBrowser(provider,async showActivity=>{
       opened=true;
       await claimBrowser(provider,{op:"reset"});
       const inspect=async()=>{
         page=await claimBrowser<Portal>(provider,{op:"inspect"});
+        showActivity(!page.login);
         login=page.login && !attempted;
         let actions=page.actions.filter(action=>action.field!=="refundChoice" || !/^(yes|no)$/i.test(action.label??"") || action.label!.toLowerCase()===values.refundChoice.toLowerCase());
         if (sandbox && !page.receiptSaved) {
@@ -114,7 +115,7 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
         if (confirmation && !confirmation.login && !confirmation.requiresReview &&
           (sandbox ? confirmation.reference===page.reference : confirmation.receiptSaved)) capture=frame;
       }
-    },onOpen);
+    },onOpen,visit);
   } catch (error) {
     if (sandbox && error instanceof ClaimApprovalStopped) throw error;
     if (attempted) page=await claimBrowser<Portal>(provider,{op:"inspect"}).catch(()=>page);
@@ -173,7 +174,7 @@ export async function startRevenue(body:unknown) {
       const unchanged=db().prepare("SELECT id FROM visits WHERE id=? AND owner='owner' AND updated_at=? AND tax_year=? AND tax_eligible=?")
         .bind(id,row.updated_at,year,eligible).first();
       return Boolean(unchanged) && update("saving").run().meta.changes===1;
-    }).then(result=>{
+    },undefined,id).then(result=>{
       if (result.state!=="saved") return update(result.state).run();
       return db().batch([update("saved"),activityStatement({id:run,visit:id,kind:"revenue_receipt_added",provider:"revenue",
         amount:eligible,reference:result.reference,frame:result.capture})]);

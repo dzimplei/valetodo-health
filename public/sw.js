@@ -4,7 +4,7 @@ self.addEventListener("push", event => {
   const id=typeof data.id==="string"&&/^[0-9a-f-]{36}$/.test(data.id)?data.id:null;
   event.waitUntil(self.registration.showNotification("Salus",{
     body:data.test?"Notifications are working.":"A receipt may be needed. Open Salus to add it.",
-    data:{path:id?"/inbox/receipt?visit="+id:"/inbox/notifications"},
+    data:{path:id?"/inbox?upload=1&visit="+id:"/inbox?view=notifications"},
     tag:id||"valetodo-test", icon:"/inbox/icon-192.png",
   }));
 });

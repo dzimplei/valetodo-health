@@ -2,7 +2,6 @@ const form = document.querySelector("#sample-claim");
 const status = document.querySelector("#sample-status");
 const outcome = document.querySelector("#sample-outcome");
 const revenueOutcome = document.querySelector("#sample-revenue-outcome");
-const copilotOutcome = document.querySelector("#sample-copilot-outcome");
 const confirmation = document.querySelector("#sample-confirmation");
 const viewer = document.querySelector("#sample-browser");
 const browserTitle = document.querySelector("#sample-browser-title");
@@ -32,7 +31,7 @@ function showApproval(approval) {
   approveButton.disabled = false;
   declineButton.disabled = false;
   approvalPanel.hidden = false;
-  status.textContent = "Codex is waiting for your approval.";
+  status.textContent = "Salus is waiting for your approval.";
   approvalTitle.tabIndex = -1;
   approvalTitle.focus();
 }
@@ -91,10 +90,6 @@ function showInsurer(result) {
   for (const field of ["paid", "settlement", "unreimbursed"]) {
     document.querySelector("#sample-" + field).textContent = money.format(result[field] / 100);
   }
-  if (result.copilot) {
-    document.querySelector("#sample-copilot").textContent = result.copilot;
-    copilotOutcome.hidden = false;
-  }
   showBrowser(result.preview,"insurer");
   outcome.hidden = false;
 }
@@ -108,7 +103,7 @@ function showRevenue(result) {
   else if (result.preview) showBrowser(result.preview,"insurer");
   cursor.hidden = true;
   status.textContent = result.tax?.reference ?
-    "Codex completed the insurer and Revenue tests." : "Insurer test submitted. Revenue test unconfirmed.";
+    "Salus completed the insurer and Revenue tests." : "Insurer test submitted. Revenue test unconfirmed.";
 }
 
 async function watchRun(response) {
@@ -126,16 +121,16 @@ async function watchRun(response) {
         if (update.stage === "frame") {
           showBrowser(update.frame,update.portal,true);
         } else if (update.stage === "reading") {
-          status.textContent = "Codex is reading your receipt…";
+          status.textContent = "Salus is reading your receipt…";
         } else if (update.stage === "insurer-open") {
-          status.textContent = "Codex is working in the sample insurer’s browser…";
+          status.textContent = "Salus is handling the sample insurer claim…";
         } else if (update.stage === "approval") {
           showApproval(update.approval);
         } else if (update.stage === "insurer") {
           clearApproval();
           insurerSubmitted = true;
           showInsurer(update.result);
-          status.textContent = "Sample insurer confirmed. Codex is preparing the Revenue test…";
+          status.textContent = "Sample insurer confirmed. Salus is preparing the Revenue test…";
         } else if (update.stage === "stopped") {
           const message = update.reason === "expired" ? "Approval expired." : "Test stopped.";
           status.textContent = message + (insurerSubmitted ? " The insurer test was submitted. Revenue was skipped." : " The insurer test is still a draft.");
@@ -165,13 +160,12 @@ form.addEventListener("submit", async event => {
   insurerSubmitted = false;
   outcome.hidden = true;
   revenueOutcome.hidden = true;
-  copilotOutcome.hidden = true;
   confirmation.hidden = true;
   viewer.hidden = true;
   cursor.hidden = true;
   if (confirmationUrl) URL.revokeObjectURL(confirmationUrl);
   confirmationUrl = undefined;
-  status.textContent = "Starting the Codex receipt agent…";
+  status.textContent = "Salus is handling this…";
   try {
     const response = await fetch("/inbox/claim-demo", {
       method:"POST", body:guest ? "{}" : new FormData(form),

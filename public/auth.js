@@ -51,11 +51,11 @@ function finishSignIn(result) {
     return;
   }
   if (destination === "claim-demo") {
-    location.replace("/inbox/claim-demo");
+    location.replace("/inbox?view=test");
   } else if (destination === "provider" && ["vhi","laya","irish-life-health","revenue"].includes(query.get("provider"))) {
     location.replace("/inbox/private-browser?"+new URLSearchParams({provider:query.get("provider"),open:"1"}));
   } else if (destination === "notifications" || destination === "history") {
-    location.replace(result.onboarding ? "/inbox/connections?next="+destination : "/inbox/"+destination);
+    location.replace(result.onboarding ? "/inbox/connections?next="+destination : "/inbox?view="+destination);
   } else if (result.onboarding || destination === "connections") {
     location.replace("/inbox/connections");
   } else if (destination === "portals") {

@@ -119,10 +119,6 @@ export function portalSection(showRevenue = true, privateLinks = false) {
 </section>`;
 }
 
-export function portalsPage(privateLinks = false) {
-  return `<main class="app salus-shell salus-narrow"><header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header>${portalSection(true,privateLinks)}${privateLinks ? renderButton({label:"Try test claim",href:"/inbox/claim-demo"}) : ""}</main>`;
-}
-
 function availableSetupStep(setup:ConnectionSettings["setup"],requested:string | null) {
   const requestedStep=setupSteps.find(step=>step===requested);
   if (setup.complete) return requestedStep ?? "sources";
@@ -138,7 +134,7 @@ function setupPage(requested:string | null,privateLinks:boolean) {
   const settings=getConnections();
   const step=availableSetupStep(settings.setup,requested);
   const index=setupSteps.indexOf(step);
-  const back=index===0 ? settings.setup.complete ? '/inbox/notifications' : null : setupLink(setupSteps[index-1]);
+  const back=index===0 ? settings.setup.complete ? '/inbox?view=notifications' : null : setupLink(setupSteps[index-1]);
   const title={sources:"Connect Gmail and Calendar",insurer:"Add your health insurer",revenue:"Connect Revenue"}[step];
   const ready=stepReady(settings.setup,step) || settings.setup.complete;
   const label=step==="revenue" ? "Go to receipts" : "Continue";

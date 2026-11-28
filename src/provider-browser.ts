@@ -13,6 +13,11 @@ type BrowserStatus = {status:number; image?: Buffer; host?:string; type?:string;
 const lifetime=30*86400_000;
 const sessionCookieLifetime=24*60*60_000;
 const inProgress=new Set<string>();
+const activityViews=new Map<string,{visit:string;provider:BrowserTarget;controller:AbortController}>();
+export function claimViewSignal(visit:string,provider:BrowserTarget) {
+  const view=activityViews.get(accountId());
+  return view?.visit===visit && view.provider===provider ? view.controller.signal : undefined;
+}
 export const browserAvailable=(account:string)=>process.env.VALETODO_PRIVATE_BROWSER==="1" &&
   (account==="owner" || process.env.VALETODO_PRIVATE_BROWSER_USERS==="1");
 export function isBrowserProvider(value:unknown): value is Provider {
@@ -73,21 +78,32 @@ function broker(provider:BrowserTarget, path:string, body?:object):Promise<Broke
     req.end(body===undefined?undefined:JSON.stringify(body));
   });
 }
-export async function withClaimBrowser<T>(provider:BrowserTarget, task:()=>Promise<T>, onOpen?:()=>()=>void) {
+export async function withClaimBrowser<T>(provider:BrowserTarget, task:(showActivity:(visible:boolean)=>void)=>Promise<T>,
+  onOpen?:()=>()=>void, visit?:string) {
   const sandbox=isTestBrowser(provider);
   const account=sandbox ? provider+":"+accountId() : accountId();
   if (inProgress.has(account)) throw new Error("The private browser is busy.");
   inProgress.add(account);
   let opened=false;
   let stopWatching:(()=>void)|undefined;
+  function showActivity(visible:boolean) {
+    if (!visit || sandbox) return;
+    const view=activityViews.get(account);
+    if (visible && !view) activityViews.set(account,{visit,provider,controller:new AbortController()});
+    if (!visible && view) {
+      activityViews.delete(account);
+      view.controller.abort();
+    }
+  }
   try {
     const existing=sandbox ? null : savedState(provider);
     const response=await broker(provider,"/open",{cookies:existing?.cookies??[]});
     if (response.status!==200) throw new Error("Close the other private browser and try again.");
     opened=true;
     stopWatching=onOpen?.();
-    return await task();
+    return await task(showActivity);
   } finally {
+    showActivity(false);
     stopWatching?.();
     if (sandbox && opened) await broker(provider,"/close",{}).catch(()=>{});
     inProgress.delete(account);
@@ -168,15 +184,15 @@ export async function browserCommand(provider:Provider, data:Record<string,unkno
   } finally { inProgress.delete(account); }
 }
 const providerSetupPath=(provider:Provider)=>"/inbox/connections?step="+(provider==="revenue"?"revenue":"insurer");
+const visitPath=(visit:string,receipt?:string)=>"/inbox?"+new URLSearchParams(receipt ? {visit,receipt} : {visit}).toString().replaceAll("&","&amp;");
 
 export function privateBrowserPage(provider:Provider, attachment?:{visit:string;receipt:string}, taxVisit?:string, manage=false, setup=false) {
   const name=provider==="revenue" ? "Revenue myAccount" : insurers[provider].name;
   const official=provider==="revenue" ? revenuePortal.replace("&","&amp;") : insurers[provider].portal;
   const saved=Boolean(savedState(provider));
-  const back=attachment?"/inbox/claim?visit="+attachment.visit:taxVisit?"/inbox/tax-claim?visit="+taxVisit:
+  const back=attachment?visitPath(attachment.visit,attachment.receipt):taxVisit?visitPath(taxVisit):
     setup?providerSetupPath(provider):"/inbox/connections";
-  const afterSave=attachment ? back+"&amp;resume=1" : back;
-  return `<main class="app private-browser app-flow salus-shell" id="private-browser" data-browser-engine="chromium" data-provider="${provider}" data-return="${afterSave}"${attachment ? ` data-visit="${attachment.visit}" data-receipt="${attachment.receipt}"` : ""}>
+  return `<main class="app private-browser app-flow salus-shell" id="private-browser" data-browser-engine="chromium" data-provider="${provider}" data-return="${back}"${attachment ? ` data-visit="${attachment.visit}" data-receipt="${attachment.receipt}"` : ""}>
 <header class="topbar">${salusBrand}<a id="private-return" href="${back}">${attachment||taxVisit?"Back to review":setup?"Back to setup":"Connections"}</a></header>
 <div class="flow-columns portal-columns">
   <section id="private-view" class="flow-portal" hidden aria-label="Remote provider browser"><header><p id="private-host"></p><span>Chromium</span></header>
@@ -191,12 +207,12 @@ export function privateBrowserPage(provider:Provider, attachment?:{visit:string;
 </main>`;
 }
 
-export function puterBrowserPage(provider:Provider,origin:string,setup=false) {
+export function puterBrowserPage(provider:Provider,origin:string,setup=false,visit?:string,receipt?:string) {
   const name=provider==="revenue" ? "Revenue myAccount" : insurers[provider].name;
   const saved=hasSavedProviderSession(provider);
-  const back=setup?providerSetupPath(provider):"/inbox/connections";
+  const back=visit?visitPath(visit,receipt):setup?providerSetupPath(provider):"/inbox/connections";
   return `<main class="app app-flow salus-shell puter-page" id="puter-browser" data-browser-engine="puter" data-provider="${provider}" data-shell="${origin}" data-return="${back}">
-<header class="topbar">${salusBrand}<a href="${back}">${setup?"Back to setup":"Connections"}</a></header>
+<header class="topbar">${salusBrand}<a href="${back}">${visit?"Back to receipt":setup?"Back to setup":"Connections"}</a></header>
 <div class="flow-columns portal-columns">
   <section class="flow-portal puter-view" id="puter-view" hidden aria-label="Provider sign-in page"><div id="puter-frame"></div></section>
   <aside class="detail flow-card portal-actions"><h1>${name}</h1><p class="meta">Sign in and choose Save and close. Salus can use the saved session to continue on your behalf.</p>

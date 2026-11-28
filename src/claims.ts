@@ -52,7 +52,7 @@ export function claimOverview() {
       run.state="unknown";
     }
   }
-  return {browser,agent:claimProviderReady(),insurer,runs:runs.map(({visit_id,state})=>({visit_id,state}))};
+  return {browser,agent:claimProviderReady(),insurer,runs:runs.map(({visit_id,state,insurer})=>({visit_id,state,insurer}))};
 }
 
 export const claimBusy=()=>active.has(accountId());
@@ -133,11 +133,12 @@ async function executeClaim(account:string,run:Run,visit:Visit,insurer:Insurer,c
   const checked=new Set<string>();
   let requiresReview=false;
   try {
-    await withClaimBrowser(insurer,async()=>{
+    await withClaimBrowser(insurer,async showActivity=>{
       portalOpened=true;
       await claimBrowser(insurer,{op:"reset"});
       const inspect=async()=>{
         const result=await claimBrowser<Portal>(insurer,{op:"inspect"});
+        showActivity(!result.login);
         if (result.login && !attempted) state="sign_in";
         if (result.reference && attempted) reference=result.reference;
         requiresReview=result.requiresReview;
@@ -184,7 +185,7 @@ async function executeClaim(account:string,run:Run,visit:Visit,insurer:Insurer,c
         const confirmation=await claimBrowser<Portal>(insurer,{op:"inspect"}).catch(()=>null);
         if (confirmation?.reference===reference && !confirmation.login && !confirmation.requiresReview) screenshot=frame;
       }
-    });
+    },undefined,visit.id);
   } catch {
     if (!attempted && state!=="sign_in") state=portalOpened ? "review" : "unavailable";
     if (attempted && !reference) {
@@ -237,7 +238,7 @@ export async function runClaimDemo(approve:ApproveClaim,upload?:ReceiptFile|null
   const receipt=upload ?? sampleReceipt();
   const extracted=upload ? await readReceiptWithAgent(upload) : null;
   if (extracted && (!extracted.practitioner || !extracted.date || !extracted.amount)) {
-    throw new Error("Codex needs a readable provider, date and amount on the screenshot.");
+    throw new Error("Salus needs a readable provider, date and amount on the screenshot.");
   }
   const paid=extracted?.amount ?? 7500;
   const values={practitioner:extracted?.practitioner ?? "Oak Clinic (sample)",date:extracted?.date ?? "2025-10-08",
@@ -246,7 +247,7 @@ export async function runClaimDemo(approve:ApproveClaim,upload?:ReceiptFile|null
     const filled=new Set<string>();
     let receiptAttached=false;
     let submitIndex:number|undefined;
-    const run=await runClaimAgent(async({op,index,field,dateStyle})=>{
+    await runClaimAgent(async({op,index,field,dateStyle})=>{
       if (op==="case") return {treatment:values.treatment,sandbox:true};
       if (op==="inspect") {
         const page=await claimBrowser<Portal>(demo,{op});
@@ -296,6 +297,6 @@ export async function runClaimDemo(approve:ApproveClaim,upload?:ReceiptFile|null
     }
     const frame=await browserFrame(demo).catch(()=>null);
     const preview=frame?.image && frame.type ? {type:frame.type,image:frame.image.toString("base64")} : undefined;
-    return {reference,paid,settlement,unreimbursed:paid-settlement,preview,values,receipt,copilot:run?.session};
+    return {reference,paid,settlement,unreimbursed:paid-settlement,preview,values,receipt};
   },onOpen);
 }

@@ -31,7 +31,7 @@ export function notificationsPage() {
             item.attempts>=10 ? "Notification not delivered" : "Waiting to send";
           return <li className="reminder-row" key={item.id}>
             <span><strong>{item.provider}</strong><small className="meta">{date.format(new Date(item.occurred_at))} · {status}</small></span>
-            {pending && <Button label="Add receipt" href={"/inbox/receipt?visit="+item.id}/>}
+            {pending && <Button label="Add receipt" href={"/inbox?upload=1&visit="+item.id}/>}
           </li>;
         })}
       </ul>}

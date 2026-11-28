@@ -357,8 +357,30 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh}
 
 .puter-view iframe{display:block;border:0;width:100%;height:max(24rem,calc(100dvh - 9rem));background:var(--color-background-surface)}
 
-.receipt-app{width:100%;max-width:760px;padding:0 clamp(16px,4vw,32px) 48px}
-.receipt-app.claim-demo{max-width:none;padding-inline:clamp(16px,3vw,56px)}
+.app.receipt-app{
+  --content-width:50rem;
+  width:100%;max-width:none;min-height:100dvh;
+  padding:0 max(clamp(14px,3vw,48px),calc((100% - var(--content-width))/2)) 48px;
+  background:var(--paper)
+}
+.app.receipt-app:is(.receipt-app-live,.claim-demo){--content-width:84rem}
+.receipt-app [hidden]{display:none!important}
+.app.salus-shell:is(.flow-auth,.private-browser,.puter-page){
+  width:100%;min-height:100dvh;margin:0;border:0;border-radius:0;box-shadow:none;background:var(--paper)
+}
+.app:is(.auth,.privacy-demo){
+  --content-width:42rem;
+  width:100%;max-width:none;min-height:100dvh;
+  padding-inline:max(clamp(14px,3vw,48px),calc((100% - var(--content-width))/2));
+  background:var(--paper)
+}
+.receipt-detail-layout{display:grid;align-items:start;gap:var(--spacing-4)}
+.receipt-detail-layout>*{min-width:0}
+.receipt-activity-item{display:grid;gap:var(--spacing-2)}
+.receipt-live .claim-demo-screen{min-width:0}
+@media(min-width:950px){
+  .receipt-app-live .receipt-detail-layout{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+}
 .claim-demo-layout{display:grid;gap:16px;min-width:0;align-items:start}
 .claim-demo-layout>.receipt-panel{min-width:0;margin:0}
 .claim-demo .receipt-panel .form{max-width:none}
@@ -404,17 +426,15 @@ input[type="checkbox"]{appearance:auto;accent-color:var(--color-accent)}
 .receipt-navigation a:hover,.receipt-navigation a[aria-current="page"]{background:var(--color-overlay-hover)}
 .receipt-navigation a[aria-current="page"]{font-weight:var(--font-weight-semibold)}
 .setup-rows{list-style:none;padding:0;margin:0}
-.setup-app{max-width:none;padding-inline:clamp(12px,3.5vw,64px)}
-.setup-app [hidden]{display:none!important}
-.setup-app .receipt-panel{padding:clamp(var(--spacing-4),3vw,var(--spacing-9))}
+.setup-app .receipt-panel{padding:clamp(var(--spacing-4),3vw,var(--spacing-7))}
 .setup-app .receipt-actions{margin-block-start:var(--spacing-2)}
-:is(.setup-app,.flow-auth,.private-browser,.puter-page){
+:is(.receipt-app,.flow-auth,.private-browser,.puter-page,.auth,.privacy-demo){
   --color-accent:var(--color-text-teal);
   --color-on-accent:var(--color-on-dark);
   --focus-outline-color:var(--color-text-teal);
 }
-:is(.setup-app,.flow-auth,.private-browser,.puter-page) a.astryx-button{text-decoration:none;color:var(--color-text-primary)}
-:is(.setup-app,.flow-auth,.private-browser,.puter-page) a.astryx-button[data-variant="primary"]{color:var(--color-on-accent)}
+:is(.receipt-app,.flow-auth,.private-browser,.puter-page,.auth,.privacy-demo) a.astryx-button{text-decoration:none;color:var(--color-text-primary)}
+:is(.receipt-app,.flow-auth,.private-browser,.puter-page,.auth,.privacy-demo) a.astryx-button[data-variant="primary"]{color:var(--color-on-accent)}
 .setup-row,.reminder-row{display:grid;align-items:center;gap:var(--spacing-2);min-height:var(--spacing-11);padding-block:var(--spacing-3)}
 .setup-row{grid-template-columns:auto minmax(0,1fr) auto}
 .setup-row>svg{color:var(--color-text-teal)}

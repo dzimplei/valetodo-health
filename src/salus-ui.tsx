@@ -12,8 +12,8 @@ export function SalusBrand() {
 }
 
 export function SalusNavigation({active}:{active:"receipts"|"notifications"|"history"}) {
-  const tabs=[["receipts","/inbox","Receipts"],["notifications","/inbox/notifications","Notifications"],
-    ["history","/inbox/history","History"]] as const;
+  const tabs=[["receipts","/inbox","Receipts"],["notifications","/inbox?view=notifications","Notifications"],
+    ["history","/inbox?view=history","History"]] as const;
   return <header className="receipt-header">
     <SalusBrand/>
     <nav className="receipt-navigation" aria-label="Main navigation">

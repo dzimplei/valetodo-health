@@ -49,9 +49,11 @@ export async function readPortalFrames(stream,deliver) {
   }
 }
 
-export function watchPortal(provider,{onFrame,onClosed=()=>{},onUnavailable=()=>{},waitForOpen=false}) {
+export function watchPortal(provider,{onFrame,onClosed=()=>{},onUnavailable=()=>{},waitForOpen=false,activityVisit}) {
   const base="/inbox/private-browser";
-  const query="?provider="+encodeURIComponent(provider);
+  const params=new URLSearchParams({provider});
+  if (activityVisit) params.set("activityVisit",activityVisit);
+  const query="?"+params;
   let controller;
   let shown=false;
   let closed=false;
