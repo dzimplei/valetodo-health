@@ -7,7 +7,7 @@ function privacyDetails() {
 <p>The app server is hosted in Frankfurt, Germany. Valetodo uses HTTPS and encrypts receipt files and connector credentials with keys derived separately for each account. Each account has its own visit database. Sign-in uses a one-time email code delivered by Resend.</p></section>
 <section><h3>Private provider browser</h3>
 <p>You enter your provider login in its sign-in form. If you choose Save and close, Valetodo keeps eligible portal cookies encrypted for your account for up to 30 days, subject to the provider’s expiry. You can remove the saved cookies for a portal with Forget saved session.</p></section>
-<section><h3>Claim activity</h3><p>Confirmation screenshots captured after the agent submits a claim or uploads a Revenue receipt are encrypted with your account key and shown in your claim history.</p></section>
+<section><h3>Claim activity</h3><p>Confirmation screenshots captured after a claim submission or Revenue receipt upload are encrypted with your account key.</p></section>
 <section><h3>Reading screenshots with Copilot</h3>
 <p>If you choose Copilot receipt reading or approve an automated claim, Valetodo sends the receipt image and the information needed for that task to GitHub Copilot. Valetodo encrypts the session summary with your account key. Your insurer or Revenue receives the receipt only when you approve the upload.</p></section>
 <section><h3>Safeguards planned before wider launch</h3>

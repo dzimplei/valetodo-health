@@ -6,7 +6,7 @@ import { googleStatus } from "./google";
 import { pushStatus } from "./notifications";
 import { insurerIds, insurers, revenueIcon, revenuePortal, type Insurer } from "./insurers";
 import { browserAvailable, hasSavedProviderSession } from "./provider-browser";
-import { salusBrand, salusTabs } from "./salus-html";
+import { salusBrand } from "./salus-html";
 import { publicOrigin } from "./origin";
 import { nativeCopilotStatus } from "./copilot-session";
 
@@ -116,8 +116,8 @@ function insurerOptions(privateLinks:boolean) {
 
 function simpleConnections(onboarding:boolean,privateLinks:boolean) {
   const copilot=nativeCopilotStatus();
-  return `<main class="app salus-shell salus-narrow flow-connections${onboarding?"":" salus-has-tabs"}" data-connection-flow>
-<header class="topbar">${salusBrand}<a href="/inbox/connections?manage=1">Manage</a></header>
+  return `<main class="app salus-shell salus-narrow flow-connections" data-connection-flow>
+<header class="topbar">${salusBrand}${onboarding?'<a href="/inbox/connections?manage=1">Manage</a>':'<nav class="top-links"><a href="/inbox">Receipts</a><a href="/inbox/signout">Sign out</a></nav>'}</header>
 <div class="salus-intro"><h1 id="connections-heading">Connections</h1></div>
 <section class="detail flow-card salus-connection-card"><h2>Accounts and payments</h2>
 ${connectorButtons(privateLinks,true,false)}
@@ -135,8 +135,8 @@ ${copilot.enabled ? `<section class="detail flow-card salus-connection-card" id=
 <button class="primary" type="submit">${copilot.connected ? "Replace Copilot connection" : "Connect Copilot"}</button>
 ${copilot.connected ? '<button id="copilot-disconnect" class="secondary" type="button">Disconnect</button>' : ""}<p class="meta" role="status">${copilot.connected ? "Connected" : ""}</p></form></section>` : ""}
 ${onboarding?'<a class="secondary flow-button salus-test-link" href="/inbox/test-setup">Skip and load test setup</a>':""}
-${privateLinks?'<a class="secondary flow-button salus-test-link" href="/inbox/claim-demo">Try test claim</a>':""}
-${onboarding?"":salusTabs("connections")}</main>`;
+${onboarding&&privateLinks?'<a class="secondary flow-button salus-test-link" href="/inbox/claim-demo">Try test claim</a>':""}
+</main>`;
 }
 
 export function connectionsPage(admin: boolean, onboarding: boolean, manage=false) {

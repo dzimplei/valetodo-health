@@ -335,3 +335,27 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh;background:#e7e5e4}
 
 .puter-view iframe{display:block;border:0;width:100%;height:clamp(500px,73vh,940px);background:white}
 .puter-page .flow-text-button{display:inline-block;margin-top:.5rem;font-size:.85rem}
+
+.receipt-app{width:100%;max-width:760px;padding:0 clamp(16px,4vw,32px) 48px}
+.receipt-header,.receipt-heading,.receipt-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.receipt-header{min-height:70px;border-bottom:1px solid var(--line);margin-bottom:24px}
+.receipt-header>a:not(.brand){font-size:.875rem}
+.receipt-heading{margin-bottom:16px}
+.receipt-app h1{font-size:clamp(1.65rem,5vw,2.4rem);line-height:1.1;letter-spacing:-.045em;overflow-wrap:anywhere}
+.receipt-panel,.receipt-list{background:var(--paper);border:1px solid var(--line);border-radius:12px;margin-bottom:12px}
+.receipt-panel{padding:clamp(15px,4vw,24px);display:grid;gap:12px;overflow-wrap:anywhere}
+.receipt-panel .form{margin-top:0;max-width:420px}
+.receipt-panel .form label{min-width:0}
+.receipt-panel .form button,.receipt-panel .flow-button{justify-self:start}
+.receipt-list{list-style:none;padding:0;margin-top:0;overflow:hidden}
+.receipt-list li+li{border-top:1px solid var(--line)}
+.receipt-list a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;padding:12px 16px;text-decoration:none;color:var(--ink)}
+.receipt-list a:is(:hover,:focus-visible){background:var(--mint)}
+.receipt-list a>span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.receipt-list a>strong{white-space:nowrap}
+.receipt-options>summary{cursor:pointer;color:var(--accent);font-size:.9rem}
+.receipt-options[open]>summary{margin-bottom:12px}
+.receipt-actions,.receipt-files{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.receipt-file-label input{font-size:.9rem}
+.receipt-panel .error{margin:0}
+.sample-receipt-image{display:block;max-width:100%;max-height:65vh;object-fit:contain}

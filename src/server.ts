@@ -98,10 +98,6 @@ ${googleSignInReady ? '<button type="button" class="secondary auth-action" id="g
 <section class="detail flow-card auth-card" aria-labelledby="signin-heading">${content}</section></main>${privacyDialog(false,true)}`, '<script type="module" src="/inbox/auth.js"></script>');
 }
 
-function sampleViewer(id:string,label:string) {
-  return `<section id="${id}-browser" class="flow-portal salus-demo-browser" hidden aria-label="${label} browser"><header>Private Chromium <span>${label}</span></header><div class="flow-portal-preview"><img id="${id}-frame" hidden alt="Current view of ${label}"><svg id="${id}-cursor" class="flow-pointer" hidden aria-hidden="true" viewBox="0 0 33 41"><path d="m3 2 27 22-13 2 6 11-5 2-7-13-7 8z" fill="#115e59" stroke="white" stroke-width="2"/></svg></div></section>`;
-}
-
 async function bufferBody(req: IncomingMessage, byteLimit: number) {
   if (Number(req.headers["content-length"]) > byteLimit) throw new RangeError("body too large");
   const chunks: Buffer[] = [];
@@ -233,20 +229,19 @@ const server = createServer(async (req, res) => {
         if (!demoAvailable()) {
           if (req.method==="POST") return json(res,503,{error:"The Copilot claim runner is unavailable."});
           const needsCopilot=nativeCopilotEnabled() && !nativeCopilotReady();
-          return send(res,needsCopilot?200:503,html(`<main class="app salus-shell salus-narrow"><header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header><section class="detail flow-card"><h1>Try a claim with Copilot</h1>${needsCopilot ? '<p>Connect GitHub Copilot to run the receipt agent against the sample insurer.</p><a class="primary flow-button" href="/inbox/connections?next=claim-demo#copilot-connection">Connect Copilot</a>' : '<p>The test claim runner is temporarily unavailable.</p>'} <a class="secondary flow-button" href="/inbox/test-setup">Back to test setup</a></section></main>`),"text/html; charset=utf-8");
+          return send(res,needsCopilot?200:503,html(`<main class="app receipt-app"><header class="receipt-header">${salusBrand}<a href="/inbox/test-setup">Test receipts</a></header><section class="receipt-panel"><h1>Test receipt</h1>${needsCopilot ? '<a class="primary flow-button" href="/inbox/connections?next=claim-demo#copilot-connection">Connect Copilot</a>' : '<p>Test claims are temporarily unavailable.</p>'}</section></main>`),"text/html; charset=utf-8");
         }
         if (req.method==="GET") return send(res,200,html(`
-<main class="app salus-shell salus-demo"><header class="topbar">${salusBrand}<a href="/inbox/connections">Connections</a></header>
-<div class="flow-columns claim-columns"><section class="detail flow-card"><h1>Try a test claim</h1><p class="meta">Watch Copilot submit a receipt to the sample insurer and carry the unreimbursed expense into the Revenue sandbox.</p>
-<form id="sample-claim" class="form"><label>Receipt screenshot <input name="file" type="file" accept="image/png,image/jpeg,image/webp"></label><p class="meta">Leave blank to use the sample receipt. An uploaded image is shared with GitHub Copilot to read the receipt.</p><button class="primary">Run test claim</button></form>
+<main class="app receipt-app"><header class="receipt-header">${salusBrand}<a href="/inbox/test-setup">Test receipts</a></header>
+<section class="receipt-panel"><h1>Test receipt</h1>
+<form id="sample-claim" class="form"><label>Receipt image <input name="file" type="file" accept="image/png,image/jpeg,image/webp"></label><p class="meta">Use the sample receipt or send a test image to GitHub Copilot.</p><button class="primary">Run test claim</button></form>
 <p id="sample-status" role="status" class="meta"></p><div id="sample-outcome" hidden><dl class="facts">
 <div><dt>Sample claim reference</dt><dd id="sample-reference"></dd></div>
 <div><dt>Receipt amount</dt><dd id="sample-paid"></dd></div>
 <div><dt>Sample insurer settlement</dt><dd id="sample-settlement"></dd></div>
 <div><dt>Expense for Revenue review</dt><dd id="sample-unreimbursed"></dd></div>
 <div id="sample-revenue-outcome" hidden><dt>Revenue test reference</dt><dd id="sample-revenue-reference"></dd></div>
-</dl></div></section><aside class="detail flow-card flow-agent-panel"><h2>Salus Receipt Agent</h2><p class="meta">GitHub Copilot · Sample insurer</p><h3>Skills</h3><ul><li>Complete the claim form</li><li>Attach the receipt</li><li>Submit and read the reference</li></ul></aside></div>
-${sampleViewer("sample","Test insurer")}${sampleViewer("sample-revenue","Revenue sandbox")}</main>`,'<script type="module" src="/inbox/claim-demo.js"></script>'),"text/html; charset=utf-8",{"Content-Security-Policy":security["Content-Security-Policy"]+"; img-src 'self' blob:"});
+</dl></div></section></main>`,'<script type="module" src="/inbox/claim-demo.js"></script>'),"text/html; charset=utf-8");
         if (headers.get("Origin")!==origin) return json(res,403,{error:"Run the sample from Valetodo."});
         let upload;
         if (headers.get("Content-Type")?.startsWith("multipart/form-data")) {
