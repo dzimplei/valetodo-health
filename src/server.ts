@@ -176,6 +176,26 @@ const server = createServer(async (req, res) => {
     if (path==="/test-setup" && req.method==="GET") {
       return send(res,303,"","text/plain",{Location:"/inbox?view=test"});
     }
+    if (req.method==="GET" || req.method==="HEAD") {
+      if (path==="/codex") return send(res,303,"","text/plain",{Location:"/inbox/codex/"});
+      const studioAsset=path.match(/^\/codex\/((?:assets\/[\w-]+\.(?:js|css)|receipts\/[\w-]+\.(?:jpg|png)))$/);
+      if (path==="/codex/" || studioAsset) {
+        const file=studioAsset?.[1] ?? "index.html";
+        const type:Record<string,string>={
+          html:"text/html; charset=utf-8",js:"application/javascript; charset=utf-8",css:"text/css; charset=utf-8",
+          jpg:"image/jpeg",png:"image/png",
+        };
+        const policy=security["Content-Security-Policy"]+"; img-src 'self' blob: data:";
+        try {
+          const data=readFileSync(new URL("codex-page/"+file,assetRoot));
+          return send(res,200,req.method==="HEAD" ? "" : data,type[file.split(".").at(-1)!],
+            {"Content-Security-Policy":policy});
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code!=="ENOENT") throw error;
+          return send(res,404,"Not found.");
+        }
+      }
+    }
     const demoAsset=path.match(/^\/test-setup-assets\/assets\/([\w-]+\.(js|css))$/);
     if (demoAsset && (req.method==="GET" || req.method==="HEAD")) {
       return send(res,200,req.method==="HEAD" ? "" : readFileSync(new URL("test-setup/assets/"+demoAsset[1],assetRoot)),
