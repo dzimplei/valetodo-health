@@ -13,6 +13,7 @@ import { insurers, revenuePortal, treatments, type Insurer } from "./insurers";
 import type { ReceiptReading } from "./claim-agent";
 import type { ClaimApproval } from "./claim-approval";
 import type { ClaimAgentAction, Provider } from "./provider-browser";
+import { watchPortal } from "../public/portal-stream.js";
 
 const route = new URLSearchParams(location.search);
 const visitId = route.get("visit") ?? "";
@@ -302,6 +303,7 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
     {waiting && !running && <InsurerOutcome visit={visit} insurer={insurer} waiting reload={reload}/>}
     {final === null && !waiting && !running && <>
       {needsPortal && portal && <Button size="lg" href={portal} label={state === "sign_in" ? "Sign in to insurer" : "Open insurer"}/>}
+      {state === "sign_in" && data.claims?.browser && <p className="meta">After signing in, prepare the claim again to see the browser preview.</p>}
       {!uncertain && visit.status === "receipt_received" && (data.claims?.agent && insurer && insurer !== "other"
         ? <form key={draft ? "read" : "saved"} className="form" onSubmit={submit}>
             <ReceiptFields draft={{
@@ -385,7 +387,45 @@ const agentActionLabels:Record<ClaimAgentAction,string>={
   upload:"Attached the receipt",
 };
 
-function ClaimAgentActivity({provider,actions,waiting,sending}:{provider:Provider;actions:ClaimAgentAction[];waiting:boolean;sending:boolean}) {
+function ClaimBrowserPreview({provider,portal,visit}:{provider:Provider;portal:string;visit:string}) {
+  const [preview,setPreview]=useState<{url:string;mode:"live"|"snapshot";point:number[]|null}>();
+  const [message,setMessage]=useState("Waiting for the provider browser…");
+  useEffect(()=>{
+    let frameUrl:string|undefined;
+    const releaseFrame=()=>{
+      if (frameUrl) URL.revokeObjectURL(frameUrl);
+      frameUrl=undefined;
+    };
+    const clearPreview=(status:string)=>{
+      releaseFrame();
+      setPreview(undefined);
+      setMessage(status);
+    };
+    const stop=watchPortal(provider,{
+      activityVisit:visit,waitForOpen:true,
+      onFrame(image:Blob,{mode,cursor}:{mode:"live"|"snapshot";cursor:string}) {
+        const point=/^\d{1,3}(?:\.\d+)?,\d{1,3}(?:\.\d+)?$/.test(cursor) ? cursor.split(",").map(Number) : null;
+        releaseFrame();
+        frameUrl=URL.createObjectURL(image);
+        setPreview({url:frameUrl,mode,point:point?.every(value=>value<=100) ? point : null});
+      },
+      onClosed:()=>clearPreview("The provider browser preview has ended."),
+      onUnavailable:()=>clearPreview("Reconnecting to the provider browser…"),
+    });
+    return ()=>{stop();releaseFrame();};
+  },[provider,visit]);
+  const caption=preview?.mode==="live" ? "Live browser preview" : "Browser snapshot";
+  return <figure className="receipt-agent-preview">
+    <figcaption className="meta" role="status">{preview ? `${caption} · ${portal}` : message}</figcaption>
+    {preview && <div className="claim-demo-screen">
+      <img className="receipt-demo-confirmation" src={preview.url} alt={`${caption} of ${portal}`}/>
+      {preview.point && <span className="claim-demo-cursor" aria-hidden="true"
+        style={{left:preview.point[0]+"%",top:preview.point[1]+"%"}}/>}
+    </div>}
+  </figure>;
+}
+
+function ClaimAgentActivity({provider,visit,actions,waiting,sending}:{provider:Provider;visit:string;actions:ClaimAgentAction[];waiting:boolean;sending:boolean}) {
   const portal=provider==="revenue" ? "Revenue" : insurers[provider].name;
   const status=waiting ? "Waiting for your approval" : sending ? `Sending to ${portal}…` : `Preparing your receipt for ${portal}…`;
   return <Card className="receipt-panel" aria-label="Live Salus activity">
@@ -394,6 +434,7 @@ function ClaimAgentActivity({provider,actions,waiting,sending}:{provider:Provide
     {actions.length>0 && <ul className="receipt-agent-steps">
       {actions.map(action=><li key={action}>{agentActionLabels[action]}</li>)}
     </ul>}
+    <ClaimBrowserPreview key={provider+":"+visit} provider={provider} portal={portal} visit={visit}/>
   </Card>;
 }
 
@@ -450,7 +491,7 @@ export default function VisitFlow({upload}:{upload:boolean}) {
           {files.map(item => <a key={item.id} href={`/inbox/api?attachment=${item.id}`}>{files.length > 1 ? item.name : "View receipt"}</a>)}
         </div>
       </Card>
-      {activeProvider && <ClaimAgentActivity provider={activeProvider} actions={data.agentActions ?? []}
+      {activeProvider && <ClaimAgentActivity provider={activeProvider} visit={visit.id} actions={data.agentActions ?? []}
         waiting={waitingForApproval} sending={activeClaim?.state==="submitting" || data.revenue?.state==="saving"}/>}
       <Insurance key={file.id} visit={visit} file={file} data={data} reload={reload}/>
       <Tax key={file.id} visit={visit} file={file} data={data} reload={reload}/>
