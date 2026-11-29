@@ -19,7 +19,7 @@ function pendingDestination() {
   const query=new URLSearchParams(location.search);
   const stage=query.get("next");
   const visit=query.get("visit");
-  if (stage==="history" || stage==="notifications") return "/inbox/"+stage;
+  if (stage==="history" || stage==="notifications" || stage==="insurance") return "/inbox/"+stage;
   if (stage==="receipt" && !visit) return "/inbox/receipt";
   return ["receipt","claim","tax-claim"].includes(stage) && /^[0-9a-f-]{36}$/i.test(visit ?? "") ?
     `/inbox/${stage}?visit=${visit}` : "";
@@ -181,7 +181,7 @@ for (const link of document.querySelectorAll("[data-insurer-connect]")) {
 async function finishSetup() {
   await send("finish-setup");
   try { sessionStorage.removeItem(setupReturnKey); } catch {}
-  const safe=/^\/inbox\/(?:(?:receipt|claim|tax-claim)\?visit=[0-9a-f-]{36}|receipt|history|notifications)$/i.test(returnTo);
+  const safe=/^\/inbox\/(?:(?:receipt|claim|tax-claim)\?visit=[0-9a-f-]{36}|receipt|history|notifications|insurance)$/i.test(returnTo);
   location.assign(safe ? returnTo : "/inbox");
 }
 button("#finish-setup",setupStatus,finishSetup);

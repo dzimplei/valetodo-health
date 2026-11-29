@@ -54,7 +54,7 @@ function finishSignIn(result) {
     location.replace("/inbox?view=test");
   } else if (destination === "provider" && ["vhi","laya","irish-life-health","revenue"].includes(query.get("provider"))) {
     location.replace("/inbox/private-browser?"+new URLSearchParams({provider:query.get("provider"),open:"1"}));
-  } else if (destination === "notifications" || destination === "history") {
+  } else if (["notifications","history","insurance"].includes(destination)) {
     location.replace(result.onboarding ? "/inbox/connections?next="+destination : "/inbox?view="+destination);
   } else if (result.onboarding || destination === "connections") {
     location.replace("/inbox/connections");

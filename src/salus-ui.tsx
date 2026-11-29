@@ -2,7 +2,7 @@ import React, { type ReactNode } from "react";
 import { Theme } from "@astryxdesign/core/theme";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
 import { Button } from "@astryxdesign/core/Button";
-import { Bell, Heart, History, Plus } from "lucide-react";
+import { Bell, Heart, History, Plus, Shield } from "lucide-react";
 
 export function SalusTheme({ children }: {children:ReactNode}) {
   return <Theme theme={neutralTheme} mode="light">{children}</Theme>;
@@ -20,6 +20,7 @@ const tabs = {
   receipts: {href:"/inbox", label:"Receipts", Icon:Plus},
   notifications: {href:"/inbox?view=notifications", label:"Notifications", Icon:Bell},
   history: {href:"/inbox?view=history", label:"History", Icon:History},
+  insurance: {href:"/inbox?view=insurance", label:"Insurance", Icon:Shield},
 };
 type SalusTab = keyof typeof tabs;
 
@@ -33,10 +34,10 @@ export function SalusNavigation({active}:{active:SalusTab}) {
   return <header className="receipt-header">
     <SalusBrand/>
     <nav className="receipt-navigation receipt-navigation-desktop" aria-label="Main navigation">
-      {(["receipts","notifications","history"] as const).map(tabLink)}
+      {(["receipts","notifications","history","insurance"] as const).map(tabLink)}
     </nav>
     <nav className="receipt-navigation receipt-navigation-mobile" aria-label="Main navigation">
-      {(["history","receipts","notifications"] as const).map(tabLink)}
+      {(["history","receipts","notifications","insurance"] as const).map(tabLink)}
     </nav>
     <SalusSignOut/>
   </header>;

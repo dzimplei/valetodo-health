@@ -92,13 +92,16 @@ async function readInbox(request: Request) {
     const match = await db().prepare("SELECT a.id, a.name, a.mime FROM attachments a JOIN visits v ON v.id = a.visit_id WHERE a.id = ? AND v.owner = ?")
       .bind(attachment, user).first<{id: string; name: string; mime: string}>();
     if (!match) return failure("Attachment not found.", 404);
+    const preview = params.get("preview") === "1";
+    if (preview && !/^image\/(jpeg|png|webp|heic|heif)$/.test(match.mime)) return failure("Image preview unavailable.", 415);
     const object = await env.BUCKET.get(`receipts/${user}/${match.id}`);
     if (!object) return failure("Attachment not found.", 404);
     return new Response(object.body, { headers: {
       ...responseHeaders,
       "Content-Type": match.mime,
-      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(match.name)}`,
+      "Content-Disposition": `${preview ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(match.name)}`,
       "Content-Security-Policy": "sandbox; default-src 'none'",
+      "Cross-Origin-Resource-Policy": "same-origin",
     }});
   }
   const [visits, files, signals] = await db().batch([

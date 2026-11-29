@@ -7,7 +7,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Heading } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Plus } from "lucide-react";
-import { date, day, insuranceStatus, money, request, toCents, unreimbursed, type Attachment, type InboxData, type Visit } from "./inbox";
+import { date, day, insurerPaid, insuranceStatus, money, ReceiptImage, request, toCents, unreimbursed, type Attachment, type InboxData, type Visit } from "./inbox";
 import { SalusNavigation } from "./salus-ui";
 import { insurers, revenuePortal, treatments, type Insurer } from "./insurers";
 import type { ReceiptReading } from "./claim-agent";
@@ -293,6 +293,7 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
   const waiting = visit.status === "submitted" || visit.status === "reimbursement_pending";
   const uncertain = visit.status === "submission_unknown";
   const final = unreimbursed(visit);
+  const paid = insurerPaid(visit);
   const portal = insurer && insurer !== "other" && data.claims?.browser
     ? `/inbox/private-browser?provider=${insurer}&open=1&visit=${visit.id}&receipt=${file.id}${state==="sign_in"?"&signin=1":""}`
     : insurer ? insurers[insurer].claims : undefined;
@@ -327,7 +328,7 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
   return <ClaimSection title="Insurance" status={approval ? "Waiting for your approval" : insuranceStatus(visit, state)}>
     {approval && <ClaimApprovalControls key={approval.id} approval={approval} recipient={approval.provider ? insurers[approval.provider].name : "Insurer"} reload={reload}/>}
     {visit.reference && <p className="meta">Reference {visit.reference}</p>}
-    {final !== null && <p>Insurer paid {money(visit.reimbursed!)}</p>}
+    {paid !== null && <p>Insurer paid {money(paid)}{visit.status === "reimbursement_pending" ? " so far" : ""}</p>}
     {waiting && !running && <InsurerOutcome visit={visit} insurer={insurer} waiting reload={reload}/>}
     {final === null && !waiting && !running && <>
       {needsPortal && portal && <Button size="lg" href={portal} label={state === "sign_in" ? "Sign in to insurer" : "Open insurer"}/>}
@@ -561,13 +562,17 @@ export default function VisitFlow({upload}:{upload:boolean}) {
       <Card className="receipt-panel">
         <Heading level={1}>{visit.provider}</Heading>
         <p className="meta">{date.format(new Date(visit.occurred_at))}{visit.amount !== null && " · " + money(visit.amount)}</p>
-        <div className="receipt-files">
-          {files.map(item => <a key={item.id} href={`/inbox/api?attachment=${item.id}`}>{files.length > 1 ? item.name : "View receipt"}</a>)}
-        </div>
       </Card>
       {activeProvider && <ClaimAgentActivity provider={activeProvider} visit={visit.id} actions={data.agentActions ?? []}
         waiting={waitingForApproval} sending={activeClaim?.state==="submitting" || data.revenue?.state==="saving"}/>}
       {!activeProvider && signInPortal && data.claims?.agent && <SampleClaimBrowser key={signInPortal} portal={signInPortal}/>}
+      <Card className="receipt-panel receipt-originals" aria-label="Uploaded receipts">
+        <Heading level={2}>{files.length > 1 ? "Receipts" : "Receipt"}</Heading>
+        {files.map(item => <figure key={item.id}>
+          <ReceiptImage file={item}/>
+          <figcaption><a href={`/inbox/api?attachment=${item.id}`}>{files.length > 1 ? `Download ${item.name}` : "Download receipt"}</a></figcaption>
+        </figure>)}
+      </Card>
       <Insurance key={"insurance:"+file.id} visit={visit} file={file} data={data} reload={reload}/>
       <Tax key={"tax:"+file.id} visit={visit} file={file} data={data} reload={reload}/>
       <ReceiptActivity activity={data.activity ?? []}/>

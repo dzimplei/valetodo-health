@@ -523,8 +523,8 @@ ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
       if (path === "/privacy") return send(res,200,html(privacyPage(puterOrigin())),"text/html; charset=utf-8");
       if (path === "/privacy-demo") return send(res,200,html(privacyDemoPage(),'<script type="module" src="/inbox/privacy-demo.js"></script>'),"text/html; charset=utf-8");
       const view=url.searchParams.get("view");
-      if (path === "/history" || path === "/notifications" || path==="/" && (view==="history" || view==="notifications")) {
-        const next=path==="/" ? view : path.slice(1);
+      const next=path==="/" ? view : path.slice(1);
+      if (next==="history" || next==="notifications" || next==="insurance") {
         if (!account || !withTenant(account.id,setupComplete)) {
           return send(res,303,"","text/plain",{Location:(account ? "/inbox/connections" : "/inbox")+"?next="+next});
         }

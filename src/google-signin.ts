@@ -13,6 +13,7 @@ const clientSecret=process.env.VALETODO_GOOGLE_CLIENT_SECRET;
 const signingKey=getOrCreateSecret("google-signin.key",32);
 const jwks=createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"),{timeoutDuration:5000});
 const signedState=(value:string)=>createHmac("sha256",signingKey).update(value).digest("base64url");
+const signInDestinations = new Set(["claim-demo", "history", "notifications", "insurance"]);
 export const googleSignInReady=Boolean(client && clientSecret && process.env.VALETODO_GOOGLE_SIGNIN==="1");
 export const clearGoogleSignIn=cookieName+"="+cookieFlags+"; Max-Age=0";
 
@@ -25,7 +26,7 @@ function rejected(problem:SignInProblem, reason?:string) {
 export function startGoogleSignIn(consent:unknown,next:unknown) {
   if (!googleSignInReady || consent !== privacyVersion) return null;
   const state=secret(), nonce=secret(), verifier=secret();
-  const afterSignIn=next==="claim-demo" || next==="history" || next==="notifications" ? next : undefined;
+  const afterSignIn=typeof next==="string" && signInDestinations.has(next) ? next : undefined;
   const payload=Buffer.from(JSON.stringify({state,nonce,verifier,expires:Date.now()+600_000,consent,afterSignIn})).toString("base64url");
   const parameters=new URLSearchParams({client_id:client!, redirect_uri:callback,response_type:"code",
     scope:"openid email",state,nonce,code_challenge:createHash("sha256").update(verifier).digest("base64url"),
@@ -69,5 +70,5 @@ export async function finishGoogleSignIn(request:Request) {
   const hostedDomain=typeof identity.hd==="string" && identity.hd.length>0;
   if (!email.endsWith("@gmail.com") && !hostedDomain) return rejected("external-email","email is hosted outside Google");
   const account=signInWithGoogle(identity.sub,email,consent);
-  return account ? {account,afterSignIn:afterSignIn==="claim-demo" || afterSignIn==="history" || afterSignIn==="notifications" ? afterSignIn : undefined} : rejected("email-code","account could not be linked");
+  return account ? {account,afterSignIn:typeof afterSignIn==="string" && signInDestinations.has(afterSignIn) ? afterSignIn : undefined} : rejected("email-code","account could not be linked");
 }
