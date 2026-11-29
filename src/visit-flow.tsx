@@ -164,8 +164,9 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
 
   if (!visit && !file) return <div className="receipt-add">
     <IconButton className="receipt-add-button" variant="primary" elevation="low"
-      label="Add receipt" tooltip="Add receipt" icon={<Plus aria-hidden="true" strokeWidth={1.6}/>}
+      label="add recipe" icon={<Plus aria-hidden="true" strokeWidth={1.6}/>}
       ref={focusPicker} onClick={() => receiptPicker.current?.click()}/>
+    <span className="receipt-add-label" aria-hidden="true">add recipe</span>
     <input ref={receiptPicker} type="file" accept={receiptTypes} hidden onChange={event => {
       const selected = event.currentTarget.files?.[0];
       event.currentTarget.value = "";
