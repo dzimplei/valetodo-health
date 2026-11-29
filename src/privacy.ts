@@ -5,6 +5,7 @@ export const privacyVersion = "2026-11-28.5";
 function privacyDetails() {
   return `
 <p>Valetodo uses the receipts you add, detected appointment and payment signals, and claim details you enter to organise expenses, prepare drafts and send reminders you enable.</p>
+<p>See <a href="/inbox/google/privacy#salus">how Salus Health handles data from Gmail and Google Calendar</a>.</p>
 <section><h3>Security today</h3>
 <p>The app server is hosted in Frankfurt, Germany. Valetodo uses HTTPS and encrypts receipt files and connector credentials with keys derived separately for each account. Each account has its own visit database. Sign-in uses a one-time email code delivered by Resend.</p></section>
 <section><h3>Private provider browser</h3>

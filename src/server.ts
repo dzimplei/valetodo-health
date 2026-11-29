@@ -12,6 +12,7 @@ import { hasPushDevice, processNotices, removePushDevice, setPushDevice, testNot
 import { notificationsPage } from "./notifications-page";
 import { emailSignInReady, requestEmailCode } from "./resend";
 import { privacyDemoPage, privacyDialog, privacyPage } from "./privacy";
+import { googleReviewHome, googleReviewPrivacy } from "./google-review";
 import { browserAvailable, browserCommand, browserFrame, browserStream, claimViewSignal, expireProviderSessions, isBrowserProvider, isTestBrowser, privateBrowserPage, puterBrowserPage } from "./provider-browser";
 import { openPuter, puterOrigin, puterSession, revokePuter, servePuter, upgradePuter } from "./puter";
 import { receiveStripeWebhook, reconcileFeeCheckout } from "./billing";
@@ -164,6 +165,10 @@ const server = createServer(async (req, res) => {
     if (url.pathname !== prefix && !url.pathname.startsWith(prefix + "/")) return send(res, 404, "Not found.");
     const path = url.pathname.slice(prefix.length) || "/";
     if (path === "/healthz" && req.method === "GET") return send(res, 200, "ok");
+    if ((path==="/google/about" || path==="/google/privacy") && (req.method==="GET" || req.method==="HEAD")) {
+      const page=path==="/google/about" ? googleReviewHome : googleReviewPrivacy;
+      return send(res,200,req.method==="HEAD" ? "" : html(page()),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow"});
+    }
     if (path==="/shortcuts/salus-photos.shortcut" && req.method==="GET") {
       return send(res,200,readFileSync(new URL("shortcuts/salus-photos.shortcut",assetRoot)),"application/x-shortcut",
         {"Content-Disposition":'attachment; filename="Salus Photos.shortcut"'});
