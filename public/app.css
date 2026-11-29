@@ -274,7 +274,11 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh}
 .salus-shell.flow-auth #google-signin img{width:18px;height:auto;flex:none}
 .salus-shell.flow-auth #auth-status{margin:0}
 .salus-shell.flow-auth #auth-status:empty{display:none}
-.flow-auth .auth-code-control #sign-in-code:focus{outline:none}
+.flow-auth .astryx-text-input>input:focus{outline:none}
+@media(max-width:640px){
+  .app.salus-shell.flow-auth{display:grid;grid-template-rows:auto 1fr;padding-block-end:clamp(var(--spacing-4),8dvh,65px)}
+  .salus-shell.flow-auth .auth-card{align-self:center;margin:var(--spacing-4) auto}
+}
 .salus-shell .flow-receipt{margin-top:var(--spacing-3)}
 .salus-shell .claim-columns,.salus-shell .portal-columns{margin-top:var(--spacing-4)}
 .salus-shell .salus-connection-card{margin:0 0 12px}
@@ -364,7 +368,7 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh}
   background:var(--paper)
 }
 .app.receipt-workspace{background:var(--ground)}
-.app.receipt-app:is(.receipt-app-live,.claim-demo){--content-width:84rem}
+.app.receipt-app.claim-demo{--content-width:84rem}
 .receipt-app [hidden]{display:none!important}
 .app.salus-shell:is(.flow-auth,.private-browser,.puter-page){
   width:100%;min-height:100dvh;margin:0;border:0;border-radius:0;box-shadow:none;background:var(--paper)
@@ -375,13 +379,10 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh}
   padding-inline:max(clamp(14px,3vw,48px),calc((100% - var(--content-width))/2));
   background:var(--paper)
 }
-.receipt-detail-layout{display:grid;align-items:start;gap:var(--spacing-4)}
-.receipt-detail-layout>*{min-width:0}
 .receipt-activity-item{display:grid;gap:var(--spacing-2)}
-.receipt-live .claim-demo-screen{min-width:0}
-@media(min-width:950px){
-  .receipt-app-live .receipt-detail-layout{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
-}
+.receipt-agent-reading{justify-items:center;text-align:center}
+.receipt-flow-heading:focus{outline:none}
+.receipt-agent-steps{display:grid;gap:var(--spacing-2);margin:0;padding-inline-start:var(--spacing-5)}
 .claim-demo-layout{display:grid;gap:16px;min-width:0;align-items:start}
 .claim-demo-layout>.receipt-panel{min-width:0;margin:0}
 .claim-demo .receipt-panel .form{max-width:none}

@@ -6,6 +6,7 @@ import type { Insurer } from "./insurers";
 import type { CopilotTrace } from "./copilot-session";
 import type { ClaimApproval } from "./claim-approval";
 import type { AgentActivityItem } from "./agent-activity";
+import type { ClaimAgentAction } from "./provider-browser";
 
 export type Visit = {
   id: string;
@@ -26,6 +27,7 @@ export type InboxData = {
   claims?: {browser: boolean; agent: boolean; insurer: Insurer | null; runs: {visit_id: string; state: string; insurer: Exclude<Insurer,"other">}[]};
   copilot?: {read: CopilotTrace | null} | null;
   approvals?: ClaimApproval[];
+  agentActions?: ClaimAgentAction[];
   activity?: AgentActivityItem[];
   revenue?: {state: "running" | "saving" | "saved" | "sign_in" | "review" | "unknown" | "unavailable"} | null;
 };

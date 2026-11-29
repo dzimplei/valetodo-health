@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { treatments } from "./insurers";
 import { nativeCodexReady, runNativeCodex, saveCopilotTrace } from "./copilot-session";
+import { recordClaimAgentAction } from "./provider-browser";
 
 export const claimProviderReady=nativeCodexReady;
 export type ReceiptFile={name:string;mime:string;data:string;id?:string};
@@ -68,6 +69,10 @@ export async function runClaimAgent(handler:PortalTool,mode:"insurance"|"revenue
         return {stopped:true};
       }
       const output=await handler(parsed.data);
+      const {op}=parsed.data;
+      if (caseInfo?.visit && !("error" in output) && (op==="inspect" || op==="fill" || op==="upload")) {
+        recordClaimAgentAction(caseInfo.visit,op);
+      }
       if (finished(output) || ("attempted" in output && output.attempted===true) ||
           ("awaitingApproval" in output && output.awaitingApproval===true)) done=true;
       return output;

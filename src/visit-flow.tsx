@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { IconButton } from "@astryxdesign/core/IconButton";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { Heading } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Plus } from "lucide-react";
@@ -11,8 +12,7 @@ import { SalusNavigation } from "./salus-ui";
 import { insurers, revenuePortal, treatments, type Insurer } from "./insurers";
 import type { ReceiptReading } from "./claim-agent";
 import type { ClaimApproval } from "./claim-approval";
-import type { Provider } from "./provider-browser";
-import { watchPortal } from "../public/portal-stream.js";
+import type { ClaimAgentAction, Provider } from "./provider-browser";
 
 const route = new URLSearchParams(location.search);
 const visitId = route.get("visit") ?? "";
@@ -56,7 +56,7 @@ async function attachReceipt(id:string, file:File) {
 function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
   const [file, setFile] = useState<File>();
   const [draft, setDraft] = useState<Partial<ReceiptReading>>();
-  const [pending, setPending] = useState("");
+  const [pending, setPending] = useState<"reading" | "saving" | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<{visit:string;receipt:string}>();
   const eventId = useRef("");
@@ -87,7 +87,7 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
       setDraft({});
       return;
     }
-    setPending("Salus is reading your receipt…");
+    setPending("reading");
     try {
       const form = new FormData();
       form.set("file", selected);
@@ -96,7 +96,7 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
       setDraft({});
       setError("Couldn’t read this receipt. Enter the details below.");
     } finally {
-      setPending("");
+      setPending(null);
     }
   }
 
@@ -109,7 +109,7 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
       setError("Choose a treatment before submitting.");
       return;
     }
-    setPending("Saving receipt…");
+    setPending("saving");
     setError("");
     let current = saved;
     try {
@@ -129,7 +129,7 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
         (visit && ready && canRead(file.type) ? "&read=1" : ""));
     } catch (problem) {
       setError(problemText(problem));
-      setPending("");
+      setPending(null);
     }
   }
 
@@ -145,8 +145,16 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
     {error && <p className="error" role="alert">{error}</p>}
   </div>;
 
+  if (pending === "reading") return <Card className="receipt-panel receipt-agent-reading">
+    <Heading level={1} className="receipt-flow-heading" ref={focusReview} tabIndex={-1}>Salus is handling this</Heading>
+    <p className="meta">{file?.name}</p>
+    <Spinner size="xl" label="Reading your receipt…" aria-label="Reading your receipt"/>
+  </Card>;
+
   return <Card className="receipt-panel">
-    <Heading level={1} ref={visit ? undefined : focusReview} tabIndex={visit ? undefined : -1}>Add receipt</Heading>
+    <Heading level={1} className="receipt-flow-heading" ref={visit ? undefined : focusReview} tabIndex={visit ? undefined : -1}>
+      {visit ? "Add receipt" : "Review receipt details"}
+    </Heading>
     {visit && <p className="meta">{visit.provider} · {date.format(new Date(visit.occurred_at))}</p>}
     <form className="form" onSubmit={save}>
       <FileInput label="Receipt photo or PDF" accept={receiptTypes} value={file ?? null}
@@ -159,9 +167,8 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
             setError("");
           }
         }}/>
-      {ready && <p className="meta">Salus reads JPEG, PNG and WebP receipts.</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {pending && <p className="meta" role="status">{pending}</p>}
+      {pending === "saving" && <p className="meta" role="status">Saving receipt…</p>}
       {draft && <ReceiptFields draft={draft}/>}
       {file && (visit || draft) && <footer className="receipt-actions">
         {canSubmit && !visit && <Button variant="primary" size="lg" type="submit" value="claim" isDisabled={Boolean(pending)} label="Save and prepare insurer claim"/>}
@@ -372,31 +379,21 @@ function Tax({visit, file, data, reload}:{visit:Visit;file:Attachment;data:Inbox
   </ClaimSection>;
 }
 
-function LiveActivity({provider,visit}:{provider:Provider;visit:string}) {
-  const [frame,setFrame]=useState<{url:string;point:number[]|null}>();
-  useEffect(()=>{
-    let previous:string|undefined;
-    const stop=watchPortal(provider,{
-      activityVisit:visit,waitForOpen:true,
-      onFrame(image:Blob,{cursor}:{cursor:string}) {
-        const url=URL.createObjectURL(image);
-        const point=/^\d{1,3}(?:\.\d+)?,\d{1,3}(?:\.\d+)?$/.test(cursor) ? cursor.split(",").map(Number) : null;
-        setFrame({url,point:point?.every(value=>value<=100) ? point : null});
-        if (previous) URL.revokeObjectURL(previous);
-        previous=url;
-      },
-    });
-    return ()=>{stop();if (previous) URL.revokeObjectURL(previous);};
-  },[provider,visit]);
-  const portal=provider==="revenue"?"Revenue":insurers[provider].name;
-  return <Card className="receipt-panel receipt-live" aria-label="Live Salus activity">
+const agentActionLabels:Record<ClaimAgentAction,string>={
+  inspect:"Checked the provider’s form",
+  fill:"Entered receipt details",
+  upload:"Attached the receipt",
+};
+
+function ClaimAgentActivity({provider,actions,waiting,sending}:{provider:Provider;actions:ClaimAgentAction[];waiting:boolean;sending:boolean}) {
+  const portal=provider==="revenue" ? "Revenue" : insurers[provider].name;
+  const status=waiting ? "Waiting for your approval" : sending ? `Sending to ${portal}…` : `Preparing your receipt for ${portal}…`;
+  return <Card className="receipt-panel" aria-label="Live Salus activity">
     <Heading level={2}>Salus is handling this</Heading>
-    <p className="meta" role="status">{frame ? `${portal} · Live browser` : `Opening ${portal}…`}</p>
-    {frame && <div className="claim-demo-screen">
-      <img className="receipt-demo-confirmation" src={frame.url} alt={`Live ${portal} browser`}/>
-      {frame.point && <span className="claim-demo-cursor" aria-hidden="true"
-        style={{left:frame.point[0]+"%",top:frame.point[1]+"%"}}/>}
-    </div>}
+    <p className="meta" role="status">{status}</p>
+    {actions.length>0 && <ul className="receipt-agent-steps">
+      {actions.map(action=><li key={action}>{agentActionLabels[action]}</li>)}
+    </ul>}
   </Card>;
 }
 
@@ -432,13 +429,14 @@ export default function VisitFlow({upload}:{upload:boolean}) {
   const file = files.find(item => item.id === receiptId) ?? files[0];
   const activeClaim = data?.claims?.runs.find(run => run.visit_id === visitId && ["running", "submitting"].includes(run.state));
   const activeProvider = activeClaim?.insurer ?? (data?.revenue?.state === "running" || data?.revenue?.state === "saving" ? "revenue" : null);
+  const waitingForApproval=data?.approvals?.some(approval=>approval.kind===(activeProvider==="revenue" ? "revenue" : "insurer")) ?? false;
   useEffect(() => {
     if (!activeProvider) return;
     const timer = window.setInterval(() => void reload(), 1500);
     return () => window.clearInterval(timer);
   }, [activeProvider, reload]);
 
-  return <main className={`app receipt-app receipt-workspace${activeProvider ? " receipt-app-live" : ""}`}>
+  return <main className="app receipt-app receipt-workspace">
     <SalusNavigation active="receipts"/>
     {error && <p className="error" role="alert">{error}</p>}
     {!data && !error && <p className="meta" role="status">Loading…</p>}
@@ -452,14 +450,11 @@ export default function VisitFlow({upload}:{upload:boolean}) {
           {files.map(item => <a key={item.id} href={`/inbox/api?attachment=${item.id}`}>{files.length > 1 ? item.name : "View receipt"}</a>)}
         </div>
       </Card>
-      <div className="receipt-detail-layout">
-        {activeProvider && <LiveActivity key={activeProvider} provider={activeProvider} visit={visit.id}/>}
-        <div>
-          <Insurance key={file.id} visit={visit} file={file} data={data} reload={reload}/>
-          <Tax key={file.id} visit={visit} file={file} data={data} reload={reload}/>
-          <ReceiptActivity activity={data.activity ?? []}/>
-        </div>
-      </div>
+      {activeProvider && <ClaimAgentActivity provider={activeProvider} actions={data.agentActions ?? []}
+        waiting={waitingForApproval} sending={activeClaim?.state==="submitting" || data.revenue?.state==="saving"}/>}
+      <Insurance key={file.id} visit={visit} file={file} data={data} reload={reload}/>
+      <Tax key={file.id} visit={visit} file={file} data={data} reload={reload}/>
+      <ReceiptActivity activity={data.activity ?? []}/>
     </>}
   </main>;
 }

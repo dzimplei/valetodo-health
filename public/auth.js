@@ -104,6 +104,7 @@ if (signInQuery.get("google")==="signin-error") {
   switch (signInQuery.get("reason")) {
     case "restart": status.textContent="This sign-in attempt expired or opened in another browser. Start again from this tab."; break;
     case "cancelled": status.textContent="Google sign-in was cancelled. You can try again here."; break;
+    case "external-email": status.textContent="This Google Account uses an email address hosted elsewhere. Use Email me a code to sign in with that address."; break;
     case "email-code": status.textContent="Salus needs to verify your email address directly. Enter it above to get a sign-in code."; break;
     default: status.textContent="Google sign-in didn’t complete. Try again or use an email code.";
   }

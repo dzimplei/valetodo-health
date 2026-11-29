@@ -13,10 +13,19 @@ type BrowserStatus = {status:number; image?: Buffer; host?:string; type?:string;
 const lifetime=30*86400_000;
 const sessionCookieLifetime=24*60*60_000;
 const inProgress=new Set<string>();
-const activityViews=new Map<string,{visit:string;provider:BrowserTarget;controller:AbortController}>();
+export type ClaimAgentAction = "inspect" | "fill" | "upload";
+const activityViews=new Map<string,{visit:string;provider:BrowserTarget;controller:AbortController;actions:Set<ClaimAgentAction>}>();
 export function claimViewSignal(visit:string,provider:BrowserTarget) {
   const view=activityViews.get(accountId());
   return view?.visit===visit && view.provider===provider ? view.controller.signal : undefined;
+}
+export function claimAgentActions(visit:string) {
+  const view=activityViews.get(accountId());
+  return view?.visit===visit ? [...view.actions] : [];
+}
+export function recordClaimAgentAction(visit:string,action:ClaimAgentAction) {
+  const view=activityViews.get(accountId());
+  if (view?.visit===visit) view.actions.add(action);
 }
 export const browserAvailable=(account:string)=>process.env.VALETODO_PRIVATE_BROWSER==="1" &&
   (account==="owner" || process.env.VALETODO_PRIVATE_BROWSER_USERS==="1");
@@ -89,7 +98,7 @@ export async function withClaimBrowser<T>(provider:BrowserTarget, task:(showActi
   function showActivity(visible:boolean) {
     if (!visit || sandbox) return;
     const view=activityViews.get(account);
-    if (visible && !view) activityViews.set(account,{visit,provider,controller:new AbortController()});
+    if (visible && !view) activityViews.set(account,{visit,provider,controller:new AbortController(),actions:new Set()});
     if (!visible && view) {
       activityViews.delete(account);
       view.controller.abort();

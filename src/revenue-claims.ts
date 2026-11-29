@@ -97,7 +97,7 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
           return claimBrowser(provider,{op,index});
         }
         return {error:"Complete the paid date, category, amount, reimbursement and receipt first."};
-      }),"revenue",{receipt:file,sandbox});
+      }),"revenue",{receipt:file,sandbox,visit});
       if (submitIndex!==undefined) {
         await approve({kind:"revenue",amount:totals.paid-totals.reimbursed,date:totals.date});
         if (!beforeSave()) return;

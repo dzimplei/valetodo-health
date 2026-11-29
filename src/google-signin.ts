@@ -16,7 +16,7 @@ const signedState=(value:string)=>createHmac("sha256",signingKey).update(value).
 export const googleSignInReady=Boolean(client && clientSecret && process.env.VALETODO_GOOGLE_SIGNIN==="1");
 export const clearGoogleSignIn=cookieName+"="+cookieFlags+"; Max-Age=0";
 
-type SignInProblem = "restart" | "cancelled" | "email-code" | "retry";
+type SignInProblem = "restart" | "cancelled" | "email-code" | "external-email" | "retry";
 function rejected(problem:SignInProblem, reason?:string) {
   if (reason) console.warn("Google sign-in rejected:",reason);
   return {problem} as const;
@@ -67,7 +67,7 @@ export async function finishGoogleSignIn(request:Request) {
   }
   if (!email || identity.email_verified!==true) return rejected("email-code","email is missing or unverified");
   const hostedDomain=typeof identity.hd==="string" && identity.hd.length>0;
-  if (!email.endsWith("@gmail.com") && !hostedDomain) return rejected("email-code","email is hosted outside Google");
+  if (!email.endsWith("@gmail.com") && !hostedDomain) return rejected("external-email","email is hosted outside Google");
   const account=signInWithGoogle(identity.sub,email,consent);
   return account ? {account,afterSignIn:afterSignIn==="claim-demo" || afterSignIn==="history" || afterSignIn==="notifications" ? afterSignIn : undefined} : rejected("email-code","account could not be linked");
 }
