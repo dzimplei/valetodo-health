@@ -206,10 +206,10 @@ button("#wallet-disconnect",walletStatus,async()=>{
   document.querySelector("#wallet-details").hidden = true;
   await refreshSettings();
 });
-document.querySelector("#photos-open")?.addEventListener("click",()=>{
+document.querySelector("#photos-open")?.addEventListener("click",event=>{
   const setup=document.querySelector("#photos-setup");
-  setup.open=true;
-  setup.querySelector("summary").focus();
+  setup.hidden=!setup.hidden;
+  event.currentTarget.setAttribute("aria-expanded",String(!setup.hidden));
 });
 button("#photos-connect",photosMessage,async()=>{
   const {token}=await send("apple-photos");

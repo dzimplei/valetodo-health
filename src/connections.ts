@@ -159,9 +159,8 @@ ${content}
 
 type ConnectionSettings=ReturnType<typeof getConnections>;
 function photosSetup(photos:ConnectionSettings["photos"]) {
-  return `<details class="receipt-options" id="photos-setup">
-<summary>Apple Photos Shortcut</summary>
-<p>The Shortcut checks your 40 most recent photos and screenshots on your iPhone. It sends likely medical receipts to Salus so Codex can verify them. Confirmed receipts appear in History for review.</p>
+  return `<section id="photos-setup" aria-label="Apple Photos setup" hidden>
+<p>The Shortcut checks your 40 most recent photos and screenshots on your iPhone. It sends likely medical receipts to Salus for verification. Confirmed receipts appear in History for review.</p>
 <p id="photos-message" class="meta" role="status"></p>
 <div class="receipt-actions">
 ${renderButton({label:photos.connected?"Replace Shortcut token":"Create Shortcut token",id:"photos-connect",size:"md",isDisabled:!photos.enabled})}
@@ -175,7 +174,7 @@ ${renderButton({label:"Download Shortcut",href:"/inbox/shortcuts/salus-photos.sh
 </div>
 <p>On your iPhone, open the downloaded file in Shortcuts and paste the token when asked. Run Salus Photos once to allow Photos and Salus access.</p>
 <p>In Shortcuts, add a Time of Day automation, choose Salus Photos and select Run Immediately for a daily scan. <a href="https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios">Apple’s automation guide</a></p>
-</div></details>`;
+</div></section>`;
 }
 
 function setupSources(settings:ConnectionSettings) {
@@ -191,15 +190,15 @@ function setupSources(settings:ConnectionSettings) {
 <strong>${names[source]}</strong>${control || `<span class="meta">${status}</span>`}</li>`;
   }).join("");
   return `<ul class="setup-rows">${rows}
-<li class="setup-row">${photosIcon}
+<li class="setup-row"><span class="setup-icon setup-icon-photos" aria-hidden="true">${photosIcon}</span>
 <span><strong>Apple Photos</strong><small class="meta" id="photos-status">${settings.photos.connected ? "Shortcut token ready" : "Optional"}</small></span>
-${renderButton({label:"Set up Photos",id:"photos-open",size:"md"})}
+${renderButton({label:"Set up Photos",id:"photos-open",size:"md","aria-expanded":false,"aria-controls":"photos-setup"})}
+${photosSetup(settings.photos)}
 </li>
-<li class="setup-row">${walletIcon}
+<li class="setup-row"><span class="setup-icon setup-icon-wallet" aria-hidden="true">${walletIcon}</span>
 <span><strong>Apple Wallet</strong><small class="meta" id="wallet-status" role="status">${settings.wallet?.verified ? "Connected" : settings.wallet ? "Waiting for your Shortcut" : "Optional"}</small></span>
 ${renderButton({label:"Set up iPhone Shortcut",id:"wallet-connect",size:"md"})}
 </li></ul>
-${photosSetup(settings.photos)}
 <p id="google-outcome" role="status" class="meta" hidden></p>
 ${settings.setup.complete && Object.values(settings.google).some(connection=>connection.status==="connected")
     ? '<button type="button" class="secondary" id="google-disconnect">Disconnect Gmail and Calendar</button>' : ""}

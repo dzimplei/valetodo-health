@@ -466,7 +466,11 @@ input[type="checkbox"]{appearance:auto;accent-color:var(--color-accent)}
 :is(.receipt-app,.flow-auth,.private-browser,.puter-page,.auth,.privacy-demo) a.astryx-button[data-variant="primary"]{color:var(--color-on-accent)}
 .setup-row,.reminder-row{display:grid;align-items:center;gap:var(--spacing-2);min-height:var(--spacing-11);padding-block:var(--spacing-3)}
 .setup-row{grid-template-columns:auto minmax(0,1fr) auto}
-.setup-row>svg{color:var(--color-text-teal)}
+.setup-icon{display:grid;place-items:center;width:24px;height:24px;border-radius:var(--radius-element)}
+.setup-icon-photos{background:var(--color-background-purple);color:var(--color-icon-purple)}
+.setup-icon-wallet{background:var(--color-background-teal);color:var(--color-icon-teal)}
+#photos-setup{grid-column:2 / -1;display:grid;gap:var(--spacing-2);overflow-wrap:anywhere}
+#photos-install{display:grid;gap:var(--spacing-2)}
 .reminder-row{grid-template-columns:minmax(0,1fr) auto}
 .setup-rows li+li{border-top:1px solid var(--color-border)}
 .setup-row small,.reminder-row small{display:block;margin-block-start:var(--spacing-1)}
@@ -474,5 +478,5 @@ input[type="checkbox"]{appearance:auto;accent-color:var(--color-accent)}
 .receipt-panel p[role="status"]:empty{display:none}
 .setup-app #wallet-details>p{margin-block-start:var(--spacing-2)}
 .setup-app #wallet-details{overflow-wrap:anywhere}
-.setup-app #wallet-token{width:100%;padding:var(--spacing-2);border:1px solid var(--color-border-emphasized);border-radius:var(--radius-element)}
-@media(max-width:30rem){.setup-row>:last-child{justify-self:start;grid-column:2}}
+.setup-app :is(#wallet-token,#photos-token){width:100%;padding:var(--spacing-2);border:1px solid var(--color-border-emphasized);border-radius:var(--radius-element)}
+@media(max-width:30rem){.setup-row>:nth-child(3){justify-self:start;grid-column:2}}
