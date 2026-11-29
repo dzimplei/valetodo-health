@@ -57,8 +57,9 @@ async function attachReceipt(id:string, file:File) {
 
 function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
   const [file, setFile] = useState<File>();
+  const [testFile, setTestFile] = useState<File>();
   const [draft, setDraft] = useState<Partial<ReceiptReading>>();
-  const [pending, setPending] = useState<"reading" | "saving" | null>(null);
+  const [pending, setPending] = useState<"reading" | "preparing" | "saving" | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<{visit:string;receipt:string}>();
   const eventId = useRef("");
@@ -71,7 +72,7 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
     }
   }, []);
   const focusReview = useCallback((heading:HTMLHeadingElement | null) => heading?.focus(), []);
-  const insurer = data?.claims?.insurer;
+  const insurer = visit?.insurer ?? data?.claims?.insurer;
   const ready = Boolean(data?.claims?.agent);
   const canSubmit = ready && insurer && insurer !== "other";
 
@@ -79,27 +80,43 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
     setFile(undefined);
     setDraft(undefined);
     setError("");
+    eventId.current = "";
     if (selected.size === 0 || selected.size > 10 * 1024 * 1024) {
       setError("Choose a receipt under 10 MB.");
       return;
     }
     setFile(selected);
-    if (visit) return;
+    if (ready && selected.name.toLowerCase()==="test-gp-receipt.png") {
+      setTestFile(selected);
+      return;
+    }
     if (!ready || !canRead(selected.type)) {
-      setDraft({});
+      setDraft(visit ? undefined : {});
       return;
     }
     setPending("reading");
+    let reading:Partial<ReceiptReading>={};
     try {
       const form = new FormData();
       form.set("file", selected);
-      setDraft(await request<ReceiptReading>("?action=read-upload", form));
+      reading=await request<ReceiptReading>("?action=read-upload", form);
     } catch {
-      setDraft({});
-      setError("Couldn’t read this receipt. Enter the details below.");
-    } finally {
-      setPending(null);
+      setError("Codex couldn’t read this receipt. Enter the details to continue.");
     }
+    if (reading.practitioner?.toLowerCase()==="oak clinic (sample)") {
+      setTestFile(selected);
+      setPending(null);
+      return;
+    }
+    setDraft(reading);
+    if (!reading.practitioner || !reading.date || reading.date>day.format(new Date()) || !reading.amount ||
+        (canSubmit && !reading.treatment)) {
+      setPending(null);
+      return;
+    }
+    await persist(selected, {
+      practitioner:reading.practitioner,date:reading.date,amount:reading.amount,treatment:reading.treatment ?? "",
+    },Boolean(canSubmit),"preparing");
   }
 
   async function save(event:FormEvent<HTMLFormElement>) {
@@ -111,7 +128,11 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
       setError("Choose a treatment before submitting.");
       return;
     }
-    setPending("saving");
+    await persist(file,fields,Boolean(submitClaim));
+  }
+
+  async function persist(selected:File,fields:ClaimFields,submitClaim:boolean,stage:"preparing"|"saving"="saving") {
+    setPending(stage);
     setError("");
     let current = saved;
     try {
@@ -121,19 +142,25 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
           source:"manual", externalId:eventId.current, provider:fields.practitioner,
           occurredAt:fields.date + "T00:00:00.000Z", amount:fields.amount, confirmed:true,
         })).id;
-        const attached = await attachReceipt(id, file);
+        const attached = await attachReceipt(id, selected);
         current = {visit:id,receipt:attached.id};
         setSaved(current);
       }
       if (submitClaim) await request("?action=submit-claim", {id:current.visit,receipt:current.receipt,insurer,...fields,approved:true});
       const treatment = fields.treatment ? "&treatment=" + encodeURIComponent(fields.treatment) : "";
       location.assign(receiptPath(current.visit, current.receipt) + treatment +
-        (visit && ready && canRead(file.type) ? "&read=1" : ""));
+        (!submitClaim && visit && ready && canRead(selected.type) ? "&read=1" : ""));
     } catch (problem) {
       setError(problemText(problem));
       setPending(null);
     }
   }
+
+  if (testFile) return <SampleClaimBrowser receipt={testFile} onBack={()=>{
+    setFile(undefined);
+    setTestFile(undefined);
+    restorePickerFocus.current = !visit;
+  }}/>;
 
   if (!visit && !file) return <div className="receipt-add">
     <IconButton className="receipt-add-button" variant="primary" elevation="low"
@@ -147,15 +174,15 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
     {error && <p className="error" role="alert">{error}</p>}
   </div>;
 
-  if (pending === "reading") return <Card className="receipt-panel receipt-agent-reading">
-    <Heading level={1} className="receipt-flow-heading" ref={focusReview} tabIndex={-1}>Salus is handling this</Heading>
+  if (pending==="reading" || pending==="preparing") return <Card className="receipt-panel receipt-agent-reading">
+    <Heading level={1} className="receipt-flow-heading" ref={focusReview} tabIndex={-1}>Codex computer control</Heading>
     <p className="meta">{file?.name}</p>
-    <Spinner size="xl" label="Reading your receipt…" aria-label="Reading your receipt"/>
+    <Spinner size="xl" label={pending==="reading" ? "Codex is reading your receipt…" : "Opening your receipt in Salus…"}/>
   </Card>;
 
   return <Card className="receipt-panel">
     <Heading level={1} className="receipt-flow-heading" ref={visit ? undefined : focusReview} tabIndex={visit ? undefined : -1}>
-      {visit ? "Add receipt" : "Review receipt details"}
+      {draft ? "Correct receipt details" : "Add receipt"}
     </Heading>
     {visit && <p className="meta">{visit.provider} · {date.format(new Date(visit.occurred_at))}</p>}
     <form className="form" onSubmit={save}>
@@ -170,7 +197,7 @@ function Intake({visit, data}:{visit?:Visit; data?:InboxData}) {
           }
         }}/>
       {error && <p className="error" role="alert">{error}</p>}
-      {pending === "saving" && <p className="meta" role="status">Saving receipt…</p>}
+      {pending==="saving" && <p className="meta" role="status">Saving receipt…</p>}
       {draft && <ReceiptFields draft={draft}/>}
       {file && (visit || draft) && <footer className="receipt-actions">
         {canSubmit && !visit && <Button variant="primary" size="lg" type="submit" value="claim" isDisabled={Boolean(pending)} label="Save and prepare insurer claim"/>}
@@ -438,18 +465,23 @@ function ClaimAgentActivity({provider,visit,actions,waiting,sending}:{provider:P
   </Card>;
 }
 
-function BlockedClaimBrowser({portal}:{portal:string}) {
+function SampleClaimBrowser({portal,receipt,onBack}:{portal?:string;receipt?:File;onBack?:()=>void}) {
   const panel=useRef<HTMLDivElement>(null);
   useEffect(()=>{
-    if (panel.current) return bindClaimDemo(panel.current);
-  },[]);
+    if (!panel.current) return;
+    const cleanup=bindClaimDemo(panel.current,{receipt});
+    if (receipt) panel.current.querySelector("form")?.requestSubmit();
+    return cleanup;
+  },[receipt]);
   return <Card className="receipt-panel" aria-label="Codex computer control">
-    <Heading level={2}>Codex computer control</Heading>
-    <p className="meta">Your claim is paused until you sign in to {portal}. You can watch Codex run a test here without signing in to the provider.</p>
+    <Heading level={receipt ? 1 : 2}>Codex computer control</Heading>
+    {portal && <p className="meta">Your claim is paused until you sign in to {portal}. You can watch Codex run a test here without signing in to the provider.</p>}
+    {receipt && <p className="meta">{receipt.name} · Test insurer and Revenue portals</p>}
     <div className="receipt-agent-preview" ref={panel}>
       <form id="sample-claim" className="form" method="post" action="/inbox/claim-demo">
-        <p className="meta">The test uses a built-in receipt and sample portals.</p>
-        <Button variant="primary" size="lg" type="submit" label="Watch Codex run a test claim"/>
+        {!receipt && <p className="meta">The test uses a built-in receipt and sample portals.</p>}
+        <Button variant={receipt ? "secondary" : "primary"} size="lg" type="submit" label={receipt ? "Run test again" : "Watch Codex run a test claim"}/>
+        {onBack && <Button size="lg" type="button" label="Choose another receipt" onClick={onBack}/>}
       </form>
       <p id="sample-status" className="meta" role="status"/>
       <figure id="sample-browser" className="receipt-agent-preview" hidden>
@@ -535,7 +567,7 @@ export default function VisitFlow({upload}:{upload:boolean}) {
       </Card>
       {activeProvider && <ClaimAgentActivity provider={activeProvider} visit={visit.id} actions={data.agentActions ?? []}
         waiting={waitingForApproval} sending={activeClaim?.state==="submitting" || data.revenue?.state==="saving"}/>}
-      {!activeProvider && signInPortal && data.claims?.agent && <BlockedClaimBrowser key={signInPortal} portal={signInPortal}/>}
+      {!activeProvider && signInPortal && data.claims?.agent && <SampleClaimBrowser key={signInPortal} portal={signInPortal}/>}
       <Insurance key={"insurance:"+file.id} visit={visit} file={file} data={data} reload={reload}/>
       <Tax key={"tax:"+file.id} visit={visit} file={file} data={data} reload={reload}/>
       <ReceiptActivity activity={data.activity ?? []}/>

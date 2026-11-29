@@ -1,4 +1,4 @@
-export function bindClaimDemo(root) {
+export function bindClaimDemo(root, {receipt} = {}) {
   const form = root.querySelector("#sample-claim");
   if (!form) return;
   const lifecycle = new AbortController();
@@ -172,8 +172,10 @@ export function bindClaimDemo(root) {
     confirmationUrl = undefined;
     status.textContent = "Salus is handling this…";
     try {
+      const payload=guest ? "{}" : new FormData(form);
+      if (receipt && payload instanceof FormData) payload.set("file",receipt);
       const response = await fetch("/inbox/claim-demo", {
-        method:"POST", body:guest ? "{}" : new FormData(form), signal,
+        method:"POST", body:payload, signal,
         headers:{Accept:"application/x-ndjson",...(guest?{"Content-Type":"application/json"}:{})},
       });
       if (response.ok && response.headers.get("Content-Type")?.startsWith("application/x-ndjson")) {
