@@ -181,7 +181,9 @@ function setupSources(settings:ConnectionSettings) {
   const names={gmail:"Gmail",calendar:"Google Calendar"} as const;
   const rows=(["gmail","calendar"] as const).map(source=>{
     const connection=settings.google[source];
-    const status=!connection.enabled ? "Temporarily unavailable" : connection.status==="connected" ? "Connected"
+    const unavailable=source==="gmail" && settings.google.gmail.pilotOnly
+      ? "Limited pilot pending Google verification" : "Temporarily unavailable";
+    const status=!connection.enabled ? unavailable : connection.status==="connected" ? "Connected"
       : connection.status==="reconnect" ? "Reconnect needed" : "";
     const control=connection.enabled && connection.status!=="connected"
       ? renderButton({label:(connection.status==="reconnect" ? "Reconnect " : "Connect ")+names[source],

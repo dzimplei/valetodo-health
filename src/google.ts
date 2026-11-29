@@ -24,7 +24,14 @@ const stateFile=(source:Source)=>"oauth-"+source+".vd";
 const shortId=(value:string)=>createHash("sha256").update(value).digest("hex");
 const signal=(milliseconds:number)=>AbortSignal.timeout(milliseconds);
 export function googleStatus() {
-  return {calendar:{enabled:enabled("calendar"),status:privateJson<Connection>(dataFile("calendar"))?.status??"inactive"},gmail:{enabled:enabled("gmail"),status:privateJson<Connection>(dataFile("gmail"))?.status??"inactive"}};
+  return {
+    calendar:{enabled:enabled("calendar"),status:privateJson<Connection>(dataFile("calendar"))?.status??"inactive"},
+    gmail:{
+      enabled:enabled("gmail"),
+      status:privateJson<Connection>(dataFile("gmail"))?.status??"inactive",
+      pilotOnly:process.env.VALETODO_GMAIL_ENABLED==="pilot",
+    },
+  };
 }
 export function isSource(source:string|null): source is Source { return source==="calendar"||source==="gmail"; }
 export function googleStart(source:Source) {
