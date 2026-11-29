@@ -29,7 +29,7 @@ export function sampleRevenueFor(visit:string) {
   if (!z.string().uuid().safeParse(visit).success || !browserAvailable(accountId()) ||
     !claimProviderReady() || hasSavedProviderSession("revenue")) return null;
   const eligible=db().prepare(`SELECT v.id FROM visits v LEFT JOIN revenue_runs r ON r.visit_id=v.id
-    WHERE v.id=? AND v.owner='owner' AND v.status IN ('settled','no_reimbursement') AND v.amount>v.reimbursed
+    WHERE v.id=? AND v.owner='owner' AND v.status IN ('submitted','reimbursement_pending','settled','no_reimbursement')
     AND (r.state IS NULL OR r.state IN ('sign_in','review','unavailable'))
     AND EXISTS(SELECT 1 FROM attachments a WHERE a.visit_id=v.id)`).bind(visit).first();
   return eligible ? privateJson<{reference:string}>(`sample-revenue-${visit}.vd`) ?? {reference:null} : null;

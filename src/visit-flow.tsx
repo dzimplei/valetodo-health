@@ -424,8 +424,8 @@ function Tax({visit, file, data, reload}:{visit:Visit;file:Attachment;data:Inbox
   if (data.sampleRevenue) {
     const reference = data.sampleRevenue.reference;
     return <ClaimSection title="Tax" status={reference ? "Sample claim submitted" : "Sample Revenue"}>
-      {balance !== null && <p>Unreimbursed {money(balance)}</p>}
-      <p className="meta">Revenue is disconnected. This sandbox uses a built-in receipt and does not file with Revenue.</p>
+      {balance !== null && balance > 0 && <p>Unreimbursed {money(balance)}</p>}
+      <p className="meta">Revenue is disconnected. This simulation uses a built-in receipt.</p>
       {reference ? <p>Revenue test reference <strong>{reference}</strong></p> : <SampleClaimBrowser taxVisit={visit.id}/>}
       <a href={portal}>Connect Revenue</a>
     </ClaimSection>;
@@ -593,7 +593,8 @@ export default function VisitFlow({upload}:{upload:boolean}) {
   const insurerRun = data?.claims?.runs.find(run => run.visit_id === visitId);
   const activeClaim = insurerRun?.state==="running" || insurerRun?.state==="submitting" ? insurerRun : null;
   const activeProvider = activeClaim?.insurer ?? (data?.revenue?.state === "running" || data?.revenue?.state === "saving" ? "revenue" : null);
-  const signInPortal = insurerRun?.state==="sign_in" && visit && unreimbursed(visit)===null ? insurers[insurerRun.insurer].name : null;
+  const signInPortal = insurerRun?.state==="sign_in" && visit &&
+    (visit.status==="receipt_received" || visit.status==="submission_unknown") ? insurers[insurerRun.insurer].name : null;
   const waitingForApproval=data?.approvals?.some(approval=>approval.kind===(activeProvider==="revenue" ? "revenue" : "insurer")) ?? false;
   useEffect(() => {
     if (!activeProvider) return;
@@ -615,6 +616,8 @@ export default function VisitFlow({upload}:{upload:boolean}) {
       {activeProvider && <ClaimAgentActivity provider={activeProvider} visit={visit.id} actions={data.agentActions ?? []}
         waiting={waitingForApproval} sending={activeClaim?.state==="submitting" || data.revenue?.state==="saving"}/>}
       {!activeProvider && signInPortal && data.claims?.agent && <SampleClaimBrowser key={signInPortal} portal={signInPortal}/>}
+      <Insurance key={"insurance:"+file.id} visit={visit} file={file} data={data} reload={reload}/>
+      <Tax key={"tax:"+file.id} visit={visit} file={file} data={data} reload={reload}/>
       <Card className="receipt-panel receipt-originals" aria-label="Uploaded receipts">
         <Heading level={2}>{files.length > 1 ? "Receipts" : "Receipt"}</Heading>
         {files.map(item => <figure key={item.id}>
@@ -622,8 +625,6 @@ export default function VisitFlow({upload}:{upload:boolean}) {
           <figcaption><a href={`/inbox/api?attachment=${item.id}`}>{files.length > 1 ? `Download ${item.name}` : "Download receipt"}</a></figcaption>
         </figure>)}
       </Card>
-      <Insurance key={"insurance:"+file.id} visit={visit} file={file} data={data} reload={reload}/>
-      <Tax key={"tax:"+file.id} visit={visit} file={file} data={data} reload={reload}/>
       <ReceiptActivity activity={data.activity ?? []}/>
     </>}
   </main>;
