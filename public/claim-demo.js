@@ -14,6 +14,7 @@ export function bindClaimDemo(root, {receipt} = {}) {
   const approvalTitle = root.querySelector("#sample-approval-title");
   const approvalDetails = root.querySelector("#sample-approval-details");
   const approveButton = root.querySelector("#sample-approve");
+  const approveLabel = document.createTreeWalker(approveButton, NodeFilter.SHOW_TEXT).nextNode();
   const declineButton = root.querySelector("#sample-decline");
   const guest = form.hasAttribute("data-guest");
   const money = new Intl.NumberFormat("en-IE", {style:"currency",currency:"EUR"});
@@ -30,12 +31,13 @@ export function bindClaimDemo(root, {receipt} = {}) {
     activeApproval = approval;
     const insurer = approval.kind === "insurer";
     approvalTitle.textContent = insurer ? "Submit the test insurer claim?" : "Submit the Revenue test claim?";
+    if (approveLabel) approveLabel.textContent = insurer ? "Approve insurer test" : "Approve Revenue test";
     approvalDetails.textContent = (insurer ? "Receipt total " : "Unreimbursed expense ") +
       money.format(approval.amount / 100) + " · " + approval.date;
     approveButton.disabled = false;
     declineButton.disabled = false;
     approvalPanel.hidden = false;
-    status.textContent = "Salus is waiting for your approval.";
+    status.textContent = insurer ? "The insurer test is ready for approval." : "The Revenue test needs a separate approval.";
     approvalTitle.tabIndex = -1;
     approvalTitle.focus();
   }
@@ -54,7 +56,8 @@ export function bindClaimDemo(root, {receipt} = {}) {
       if (!response.ok) throw new Error((await response.json()).error);
       if (activeApproval !== current) return;
       clearApproval();
-      status.textContent = approve ? "Submitting the approved test claim…" : "Stopping the test…";
+      const destination = current.kind === "insurer" ? "insurer" : "Revenue";
+      status.textContent = approve ? `Submitting the ${destination} test…` : "Stopping the test…";
     } catch (error) {
       if (activeApproval !== current) return;
       status.textContent = error.message || "Could not send your decision.";
@@ -113,6 +116,7 @@ export function bindClaimDemo(root, {receipt} = {}) {
   async function watchRun(response) {
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
+    let revenueOpened = false;
     try {
       for (;;) {
         const {done, value} = await reader.read();
@@ -124,6 +128,10 @@ export function bindClaimDemo(root, {receipt} = {}) {
           const update = JSON.parse(line);
           if (update.stage === "frame") {
             showBrowser(update.frame,update.portal,true);
+            if (update.portal === "revenue" && !revenueOpened) {
+              revenueOpened = true;
+              if (!activeApproval) status.textContent = "Codex is preparing the Revenue test for your approval…";
+            }
           } else if (update.stage === "reading") {
             status.textContent = "Salus is reading your receipt…";
           } else if (update.stage === "insurer-open") {
@@ -134,7 +142,7 @@ export function bindClaimDemo(root, {receipt} = {}) {
             clearApproval();
             insurerSubmitted = true;
             showInsurer(update.result);
-            status.textContent = "Sample insurer confirmed. Salus is preparing the Revenue test…";
+            status.textContent = "Insurer test submitted. Codex is opening Revenue for the remaining expense…";
           } else if (update.stage === "stopped") {
             const message = update.reason === "expired" ? "Approval expired." : "Test stopped.";
             status.textContent = message + (insurerSubmitted ? " The insurer test was submitted. Revenue was skipped." : " The insurer test is still a draft.");
@@ -185,7 +193,9 @@ export function bindClaimDemo(root, {receipt} = {}) {
       const result = await response.json().catch(() => ({}));
       throw new Error(result.error || "Could not open the test claim stream.");
     } catch (error) {
-      status.textContent = error.message || "The test claim could not run.";
+      status.textContent = insurerSubmitted
+        ? "Insurer test submitted. This run ended before Revenue confirmed its test."
+        : error.message || "The test claim could not run.";
     } finally {
       clearApproval();
       if (browserTitle.textContent.endsWith(" · Live browser")) {
