@@ -13,6 +13,7 @@ import { insurers, revenuePortal, treatments, type Insurer } from "./insurers";
 import type { ReceiptReading } from "./claim-agent";
 import type { ClaimApproval } from "./claim-approval";
 import type { ClaimAgentAction, Provider } from "./provider-browser";
+import { bindClaimDemo } from "../public/claim-demo.js";
 import { watchPortal } from "../public/portal-stream.js";
 
 const route = new URLSearchParams(location.search);
@@ -303,7 +304,6 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
     {waiting && !running && <InsurerOutcome visit={visit} insurer={insurer} waiting reload={reload}/>}
     {final === null && !waiting && !running && <>
       {needsPortal && portal && <Button size="lg" href={portal} label={state === "sign_in" ? "Sign in to insurer" : "Open insurer"}/>}
-      {state === "sign_in" && data.claims?.browser && <p className="meta">After signing in, prepare the claim again to see the browser preview.</p>}
       {!uncertain && visit.status === "receipt_received" && (data.claims?.agent && insurer && insurer !== "other"
         ? <form key={draft ? "read" : "saved"} className="form" onSubmit={submit}>
             <ReceiptFields draft={{
@@ -428,13 +428,53 @@ function ClaimBrowserPreview({provider,portal,visit}:{provider:Provider;portal:s
 function ClaimAgentActivity({provider,visit,actions,waiting,sending}:{provider:Provider;visit:string;actions:ClaimAgentAction[];waiting:boolean;sending:boolean}) {
   const portal=provider==="revenue" ? "Revenue" : insurers[provider].name;
   const status=waiting ? "Waiting for your approval" : sending ? `Sending to ${portal}…` : `Preparing your receipt for ${portal}…`;
-  return <Card className="receipt-panel" aria-label="Live Salus activity">
-    <Heading level={2}>Salus is handling this</Heading>
+  return <Card className="receipt-panel" aria-label="Codex computer control">
+    <Heading level={2}>Codex computer control</Heading>
     <p className="meta" role="status">{status}</p>
     {actions.length>0 && <ul className="receipt-agent-steps">
       {actions.map(action=><li key={action}>{agentActionLabels[action]}</li>)}
     </ul>}
     <ClaimBrowserPreview key={provider+":"+visit} provider={provider} portal={portal} visit={visit}/>
+  </Card>;
+}
+
+function BlockedClaimBrowser({portal}:{portal:string}) {
+  const panel=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if (panel.current) return bindClaimDemo(panel.current);
+  },[]);
+  return <Card className="receipt-panel" aria-label="Codex computer control">
+    <Heading level={2}>Codex computer control</Heading>
+    <p className="meta">Your claim is paused until you sign in to {portal}. You can watch Codex run a test here without signing in to the provider.</p>
+    <div className="receipt-agent-preview" ref={panel}>
+      <form id="sample-claim" className="form" method="post" action="/inbox/claim-demo">
+        <p className="meta">The test uses a built-in receipt and sample portals.</p>
+        <Button variant="primary" size="lg" type="submit" label="Watch Codex run a test claim"/>
+      </form>
+      <p id="sample-status" className="meta" role="status"/>
+      <figure id="sample-browser" className="receipt-agent-preview" hidden>
+        <figcaption id="sample-browser-title">Browser</figcaption>
+        <div className="claim-demo-screen">
+          <img id="sample-confirmation" className="receipt-demo-confirmation" alt="" hidden/>
+          <span id="sample-cursor" className="claim-demo-cursor" aria-hidden="true" hidden/>
+        </div>
+      </figure>
+      <section id="sample-approval" aria-labelledby="sample-approval-title" hidden>
+        <Heading id="sample-approval-title" level={3}/>
+        <p id="sample-approval-details"/>
+        <div className="receipt-actions">
+          <Button id="sample-approve" variant="primary" size="lg" type="button" label="Approve test submission"/>
+          <Button id="sample-decline" size="lg" type="button" label="Stop test"/>
+        </div>
+      </section>
+      <dl id="sample-outcome" className="facts" hidden>
+        <div><dt>Sample claim reference</dt><dd id="sample-reference"/></div>
+        <div><dt>Receipt amount</dt><dd id="sample-paid"/></div>
+        <div><dt>Sample insurer settlement</dt><dd id="sample-settlement"/></div>
+        <div><dt>Expense for Revenue review</dt><dd id="sample-unreimbursed"/></div>
+        <div id="sample-revenue-outcome" hidden><dt>Revenue test reference</dt><dd id="sample-revenue-reference"/></div>
+      </dl>
+    </div>
   </Card>;
 }
 
@@ -468,8 +508,10 @@ export default function VisitFlow({upload}:{upload:boolean}) {
   const visit = data?.visits.find(item => item.id === visitId && item.status !== "dismissed");
   const files = data?.files.filter(item => item.visit_id === visit?.id) ?? [];
   const file = files.find(item => item.id === receiptId) ?? files[0];
-  const activeClaim = data?.claims?.runs.find(run => run.visit_id === visitId && ["running", "submitting"].includes(run.state));
+  const insurerRun = data?.claims?.runs.find(run => run.visit_id === visitId);
+  const activeClaim = insurerRun?.state==="running" || insurerRun?.state==="submitting" ? insurerRun : null;
   const activeProvider = activeClaim?.insurer ?? (data?.revenue?.state === "running" || data?.revenue?.state === "saving" ? "revenue" : null);
+  const signInPortal = insurerRun?.state==="sign_in" ? insurers[insurerRun.insurer].name : data?.revenue?.state==="sign_in" ? "Revenue" : null;
   const waitingForApproval=data?.approvals?.some(approval=>approval.kind===(activeProvider==="revenue" ? "revenue" : "insurer")) ?? false;
   useEffect(() => {
     if (!activeProvider) return;
@@ -493,8 +535,9 @@ export default function VisitFlow({upload}:{upload:boolean}) {
       </Card>
       {activeProvider && <ClaimAgentActivity provider={activeProvider} visit={visit.id} actions={data.agentActions ?? []}
         waiting={waitingForApproval} sending={activeClaim?.state==="submitting" || data.revenue?.state==="saving"}/>}
-      <Insurance key={file.id} visit={visit} file={file} data={data} reload={reload}/>
-      <Tax key={file.id} visit={visit} file={file} data={data} reload={reload}/>
+      {!activeProvider && signInPortal && data.claims?.agent && <BlockedClaimBrowser key={signInPortal} portal={signInPortal}/>}
+      <Insurance key={"insurance:"+file.id} visit={visit} file={file} data={data} reload={reload}/>
+      <Tax key={"tax:"+file.id} visit={visit} file={file} data={data} reload={reload}/>
       <ReceiptActivity activity={data.activity ?? []}/>
     </>}
   </main>;
