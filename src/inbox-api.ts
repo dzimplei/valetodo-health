@@ -5,7 +5,7 @@ import { saveAppointment } from "./appointments";
 import { healthcareAppointment, healthcarePayment } from "./health-signals";
 import { z } from "zod";
 import { claimBusy, claimOverview, readSavedReceipt, startClaim } from "./claims";
-import { revenueBusy, revenueOverview, startRevenue } from "./revenue-claims";
+import { revenueBusy, revenueOverview, sampleRevenueFor, startRevenue } from "./revenue-claims";
 import { maximumBytes, mimeOf, uploadedScreenshot } from "./receipt-file";
 import { readReceiptWithAgent } from "./claim-agent";
 import { getAgentActivity, getAgentScreenshot } from "./agent-activity";
@@ -115,6 +115,7 @@ async function readInbox(request: Request) {
   const selected=visitId.safeParse(params.get("visit"));
   const revenue=selected.success ? revenueOverview(selected.data) : null;
   return json({ visits: visits.results, files: files.results, signals: signals.results, billing:billingOverview(), claims:claimOverview(),revenue,
+    sampleRevenue:selected.success ? sampleRevenueFor(selected.data) : null,
     approvals:selected.success ? visitClaimApprovals(selected.data) : [],
     agentActions:selected.success ? claimAgentActions(selected.data) : [],
     activity:getAgentActivity(selected.success?selected.data:undefined),copilot:selected.success?copilotTrace(selected.data):null });

@@ -16,8 +16,8 @@ import { googleReviewHome, googleReviewPrivacy } from "./google-review";
 import { browserAvailable, browserCommand, browserFrame, browserStream, claimViewSignal, expireProviderSessions, isBrowserProvider, isTestBrowser, privateBrowserPage, puterBrowserPage } from "./provider-browser";
 import { openPuter, puterOrigin, puterSession, revokePuter, servePuter, upgradePuter } from "./puter";
 import { receiveStripeWebhook, reconcileFeeCheckout } from "./billing";
-import { attachClaimReceipt, demoAvailable, runClaimDemo } from "./claims";
-import { runRevenueDemo } from "./revenue-claims";
+import { attachClaimReceipt, demoAvailable, runClaimDemo, sampleReceipt, sampleReceiptDetails } from "./claims";
+import { runRevenueDemo, sampleRevenueFor, saveSampleRevenue } from "./revenue-claims";
 import { saveDemoActivity } from "./agent-activity";
 import { maximumBytes, uploadedScreenshot } from "./receipt-file";
 import { mailIcon, salusBrand, receiptNavigation, testSetupIcon, renderButton, renderTextInput } from "./salus-html";
@@ -335,6 +335,15 @@ ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
 </figure></div></main>`,'<script type="module" src="/inbox/claim-demo.js"></script>'),"text/html; charset=utf-8",{"Content-Security-Policy":security["Content-Security-Policy"]+"; img-src 'self' blob:"});
         if (headers.get("Origin")!==origin) return json(res,403,{error:"Run the sample from Valetodo."});
         if (headers.get("Accept")!=="application/x-ndjson") return json(res,406,{error:"Open the Salus claim page to approve each submission."});
+        const taxVisit=url.searchParams.get("taxVisit");
+        if (taxVisit!==null) {
+          if (!account) return json(res,401,{error:"Sign in to run the Revenue sample."});
+          const sample=setupComplete() && sampleRevenueFor(taxVisit);
+          if (!sample) return json(res,409,{error:"The Revenue sample is unavailable for this receipt."});
+          if (sample.reference) {
+            return json(res,409,{error:"This receipt already has a Revenue sample confirmation. Refresh to see it."});
+          }
+        }
         let upload;
         if (guest) {
           if (!headers.get("Content-Type")?.startsWith("application/json")) return json(res,415,{error:"The guest demo uses the built-in sample receipt."});
@@ -344,7 +353,7 @@ ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
           if (demoBudget.remaining<=0) return json(res,429,{error:"Today's guest claims have all been used."});
           demoBudget.remaining--;
           guestDemoRunning=true;
-        } else if (headers.get("Content-Type")?.startsWith("multipart/form-data")) {
+        } else if (taxVisit===null && headers.get("Content-Type")?.startsWith("multipart/form-data")) {
           try { upload=await uploadedScreenshot((await request.formData()).get("file")); }
           catch { return json(res,415,{error:"Choose a PNG, JPEG or WebP screenshot under 10 MB."}); }
         }
@@ -369,6 +378,12 @@ ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
           catch { console.warn("Could not save demo claim activity"); }
         };
         try {
+          if (taxVisit!==null) {
+            const tax=await runRevenueDemo(sampleReceiptDetails,sampleReceipt(),approve,watch("demo-revenue"));
+            saveSampleRevenue(taxVisit,tax.reference);
+            update({stage:"finished",result:{tax}});
+            return;
+          }
           const {values,receipt,...result}=await runClaimDemo(approve,upload,watch("demo"));
           saveActivity({kind:"demo_insurer_submitted",provider:"demo",amount:result.paid,reference:result.reference,frame:frame(result.preview)});
           update({stage:"insurer",result});
@@ -378,7 +393,7 @@ ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
           update({stage:"finished",result:{...result,tax}});
         } catch (error) {
           if (error instanceof ClaimApprovalStopped) update({stage:"stopped",reason:error.reason});
-          else update({stage:"error",error:upload ? "The screenshot test could not complete. Check that the provider, paid date and total are readable." :
+          else update({stage:"error",error:taxVisit!==null ? "The Revenue sample could not be confirmed. Try again in a moment." : upload ? "The screenshot test could not complete. Check that the provider, paid date and total are readable." :
             "The test insurer did not confirm the claim. Try again in a moment."});
         } finally {
           clearInterval(heartbeat);

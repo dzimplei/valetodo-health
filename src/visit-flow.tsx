@@ -421,6 +421,16 @@ function Tax({visit, file, data, reload}:{visit:Visit;file:Attachment;data:Inbox
     finally { setPending(false); }
   }
 
+  if (data.sampleRevenue) {
+    const reference = data.sampleRevenue.reference;
+    return <ClaimSection title="Tax" status={reference ? "Sample claim submitted" : "Sample Revenue"}>
+      {balance !== null && <p>Unreimbursed {money(balance)}</p>}
+      <p className="meta">Revenue is disconnected. This sandbox uses a built-in receipt and does not file with Revenue.</p>
+      {reference ? <p>Revenue test reference <strong>{reference}</strong></p> : <SampleClaimBrowser taxVisit={visit.id}/>}
+      <a href={portal}>Connect Revenue</a>
+    </ClaimSection>;
+  }
+
   return <ClaimSection title="Tax" status={status}>
     {balance !== null && balance > 0 && <p>Unreimbursed {money(balance)}</p>}
     {approval && <ClaimApprovalControls key={approval.id} approval={approval} recipient="Revenue Receipts Tracker" reload={reload}/>}
@@ -499,22 +509,24 @@ function ClaimAgentActivity({provider,visit,actions,waiting,sending}:{provider:P
   </Card>;
 }
 
-function SampleClaimBrowser({portal,receipt,onBack}:{portal?:string;receipt?:File;onBack?:()=>void}) {
+function SampleClaimBrowser({portal,receipt,onBack,taxVisit}:{portal?:string;receipt?:File;onBack?:()=>void;taxVisit?:string}) {
   const panel=useRef<HTMLDivElement>(null);
   useEffect(()=>{
     if (!panel.current) return;
-    const cleanup=bindClaimDemo(panel.current,{receipt});
-    if (receipt) panel.current.querySelector("form")?.requestSubmit();
+    const cleanup=bindClaimDemo(panel.current,{receipt,taxOnly:Boolean(taxVisit)});
+    if (receipt || taxVisit) panel.current.querySelector("form")?.requestSubmit();
     return cleanup;
-  },[receipt]);
-  return <Card className="receipt-panel" aria-label="Codex computer control">
-    <Heading level={receipt ? 1 : 2}>Codex computer control</Heading>
+  },[receipt,taxVisit]);
+  const content = <>
+    <Heading level={receipt ? 1 : taxVisit ? 3 : 2}>Codex computer control</Heading>
     {portal && <p className="meta">Your claim is paused until you sign in to {portal}. You can watch Codex run a test here without signing in to the provider.</p>}
     {receipt && <p className="meta">{receipt.name} · Test insurer and Revenue portals</p>}
     <div className="receipt-agent-preview" ref={panel}>
-      <form id="sample-claim" className="form" method="post" action="/inbox/claim-demo">
-        {!receipt && <p className="meta">The test uses a built-in receipt and sample portals.</p>}
-        <Button variant={receipt ? "secondary" : "primary"} size="lg" type="submit" label={receipt ? "Run test again" : "Watch Codex run a test claim"}/>
+      <form id="sample-claim" className="form" method="post"
+        action={taxVisit ? "/inbox/claim-demo?taxVisit="+encodeURIComponent(taxVisit) : "/inbox/claim-demo"}>
+        {!receipt && !taxVisit && <p className="meta">The test uses a built-in receipt and sample portals.</p>}
+        <Button variant={receipt || taxVisit ? "secondary" : "primary"} size="lg" type="submit"
+          label={taxVisit ? "Run Revenue sample again" : receipt ? "Run test again" : "Watch Codex run a test claim"}/>
         {onBack && <Button size="lg" type="button" label="Choose another receipt" onClick={onBack}/>}
       </form>
       <p id="sample-status" className="meta" role="status"/>
@@ -534,15 +546,18 @@ function SampleClaimBrowser({portal,receipt,onBack}:{portal?:string;receipt?:Fil
         </div>
       </section>
       <dl id="sample-outcome" className="facts" hidden>
-        <div><dt>Sample claim reference</dt><dd id="sample-reference"/></div>
-        <div><dt>Receipt amount</dt><dd id="sample-paid"/></div>
-        <div><dt>Sample insurer settlement</dt><dd id="sample-settlement"/></div>
-        <div><dt>Why this amount</dt><dd id="sample-coverage"/></div>
-        <div><dt>Expense for Revenue review</dt><dd id="sample-unreimbursed"/></div>
+        {!taxVisit && <>
+          <div><dt>Sample claim reference</dt><dd id="sample-reference"/></div>
+          <div><dt>Receipt amount</dt><dd id="sample-paid"/></div>
+          <div><dt>Sample insurer settlement</dt><dd id="sample-settlement"/></div>
+          <div><dt>Why this amount</dt><dd id="sample-coverage"/></div>
+          <div><dt>Expense for Revenue review</dt><dd id="sample-unreimbursed"/></div>
+        </>}
         <div id="sample-revenue-outcome" hidden><dt>Revenue test reference</dt><dd id="sample-revenue-reference"/></div>
       </dl>
     </div>
-  </Card>;
+  </>;
+  return taxVisit ? content : <Card className="receipt-panel" aria-label="Codex computer control">{content}</Card>;
 }
 
 function ReceiptActivity({activity}:{activity:NonNullable<InboxData["activity"]>}) {
@@ -578,7 +593,7 @@ export default function VisitFlow({upload}:{upload:boolean}) {
   const insurerRun = data?.claims?.runs.find(run => run.visit_id === visitId);
   const activeClaim = insurerRun?.state==="running" || insurerRun?.state==="submitting" ? insurerRun : null;
   const activeProvider = activeClaim?.insurer ?? (data?.revenue?.state === "running" || data?.revenue?.state === "saving" ? "revenue" : null);
-  const signInPortal = insurerRun?.state==="sign_in" ? insurers[insurerRun.insurer].name : data?.revenue?.state==="sign_in" ? "Revenue" : null;
+  const signInPortal = insurerRun?.state==="sign_in" && visit && unreimbursed(visit)===null ? insurers[insurerRun.insurer].name : null;
   const waitingForApproval=data?.approvals?.some(approval=>approval.kind===(activeProvider==="revenue" ? "revenue" : "insurer")) ?? false;
   useEffect(() => {
     if (!activeProvider) return;

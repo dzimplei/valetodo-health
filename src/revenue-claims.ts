@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { accountId, env, withTenant } from "./storage";
-import { browserAvailable, browserFrame, claimBrowser, withClaimBrowser } from "./provider-browser";
+import { accountId, env, privateJson, savePrivateJson, withTenant } from "./storage";
+import { browserAvailable, browserFrame, claimBrowser, hasSavedProviderSession, withClaimBrowser } from "./provider-browser";
 import { claimProviderReady, runClaimAgent, type ReceiptFile } from "./claim-agent";
 import { receiptForRevenue } from "./receipt-file";
 import { loadReceipt } from "./claims";
@@ -23,6 +23,20 @@ export function revenueOverview(visit?:string) {
       .bind(new Date().toISOString()).run();
   }
   return visit ? db().prepare("SELECT state FROM revenue_runs WHERE visit_id=?").bind(visit).first<{state:State}>() : null;
+}
+
+export function sampleRevenueFor(visit:string) {
+  if (!z.string().uuid().safeParse(visit).success || !browserAvailable(accountId()) ||
+    !claimProviderReady() || hasSavedProviderSession("revenue")) return null;
+  const eligible=db().prepare(`SELECT v.id FROM visits v LEFT JOIN revenue_runs r ON r.visit_id=v.id
+    WHERE v.id=? AND v.owner='owner' AND v.status IN ('settled','no_reimbursement') AND v.amount>v.reimbursed
+    AND (r.state IS NULL OR r.state IN ('sign_in','review','unavailable'))
+    AND EXISTS(SELECT 1 FROM attachments a WHERE a.visit_id=v.id)`).bind(visit).first();
+  return eligible ? privateJson<{reference:string}>(`sample-revenue-${visit}.vd`) ?? {reference:null} : null;
+}
+
+export function saveSampleRevenue(visit:string,reference:string) {
+  savePrivateJson(`sample-revenue-${visit}.vd`,{reference});
 }
 
 async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptFile, approve:ApproveClaim,beforeSave:()=>boolean,onOpen?:()=>()=>void,visit?:string) {
@@ -58,7 +72,14 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
             return action.op!=="submit" || ready;
           });
         }
-        if (sandbox) availableActions=actions.map(action=>action.field??action.op);
+        if (sandbox) {
+          availableActions=actions.map(action=>action.field??action.op);
+          const confirmation=page.receiptSaved && actions.find(action=>action.op==="submit" && action.label==="Submit test tax credit");
+          if (confirmation) {
+            submitIndex=confirmation.index;
+            return {awaitingApproval:true};
+          }
+        }
         return {actions,login,requiresReview:page.requiresReview,confirmed:sandbox?Boolean(page.reference):page.receiptSaved,
           completedFields:[...filled],receiptAttached:attached,receiptSaved:page.receiptSaved,attempted:!sandbox && attempted};
       };
@@ -70,10 +91,6 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
         if (!page || page.login || page.requiresReview || !Number.isInteger(index)) return {error:"Review the current Revenue page."};
         const action=page.actions.find(action=>action.index===index && action.op===op && action.field===field);
         if (!action) return {error:"Choose a control from this inspection."};
-        if (sandbox && op==="submit" && page.receiptSaved && action.label==="Submit test tax credit") {
-          submitIndex=index;
-          return {awaitingApproval:true};
-        }
         if (attempted) return {error:"The receipt has already been sent."};
         if (op==="click") return claimBrowser(provider,{op,index});
         if (op==="fill" && field && Object.hasOwn(values,field)) {
@@ -94,10 +111,14 @@ async function runRevenueBrowser(provider:Provider, totals:Totals, file:ReceiptF
             return {awaitingApproval:true};
           }
           attempted=true;
-          return claimBrowser(provider,{op,index});
+          await claimBrowser(provider,{op,index});
+          return inspect();
         }
         return {error:"Complete the paid date, category, amount, reimbursement and receipt first."};
-      }),"revenue",{receipt:file,sandbox,visit});
+      }),"revenue",{receipt:file,sandbox,visit}).catch(error=>{
+        if (!sandbox || submitIndex===undefined) throw error;
+      });
+      if (sandbox && attempted && submitIndex===undefined) await inspect();
       if (submitIndex!==undefined) {
         await approve({kind:"revenue",amount:totals.paid-totals.reimbursed,date:totals.date});
         if (!beforeSave()) return;

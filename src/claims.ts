@@ -212,7 +212,9 @@ async function executeClaim(account:string,run:Run,visit:Visit,insurer:Insurer,c
   ]);
 }
 
-function sampleReceipt() {
+export const sampleReceiptDetails = {date:"2025-10-08", paid:7500, reimbursed:4500};
+
+export function sampleReceipt() {
   const stream="BT /F1 12 Tf 40 740 Td (VALETODO-SAMPLE-RECEIPT) Tj 0 -22 Td (Oak Clinic - GP consultation - 8 October 2025 - EUR 75.00) Tj ET\n";
   const objects=[
     "<< /Type /Catalog /Pages 2 0 R >>",
@@ -240,8 +242,8 @@ export async function runClaimDemo(approve:ApproveClaim,upload?:ReceiptFile|null
   if (extracted && (!extracted.practitioner || !extracted.date || !extracted.amount)) {
     throw new Error("Salus needs a readable provider, date and amount on the screenshot.");
   }
-  const paid=extracted?.amount ?? 7500;
-  const values={practitioner:extracted?.practitioner ?? "Oak Clinic (sample)",date:extracted?.date ?? "2025-10-08",
+  const paid=extracted?.amount ?? sampleReceiptDetails.paid;
+  const values={practitioner:extracted?.practitioner ?? "Oak Clinic (sample)",date:extracted?.date ?? sampleReceiptDetails.date,
     amount:(paid/100).toFixed(2),treatment:extracted?.treatment ?? "GP consultation"};
   return withClaimBrowser(demo,async()=>{
     const filled=new Set<string>();

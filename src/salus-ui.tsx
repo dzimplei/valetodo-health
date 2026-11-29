@@ -8,8 +8,11 @@ export function SalusTheme({ children }: {children:ReactNode}) {
   return <Theme theme={neutralTheme} mode="light">{children}</Theme>;
 }
 
-export function SalusBrand() {
-  return <a className="brand" href="/inbox"><span className="mark" aria-hidden="true"><Heart size={16} fill="currentColor"/></span>Salus</a>;
+export function SalusBrand({connect=false}:{connect?:boolean} = {}) {
+  return <a className="brand" href={connect ? "/inbox/connections?step=sources" : "/inbox"}
+    aria-label={connect ? "Salus connections" : undefined} title={connect ? "Set up connections" : undefined}>
+    <span className="mark" aria-hidden="true"><Heart size={16} fill="currentColor"/></span>Salus
+  </a>;
 }
 
 export function SalusSignOut() {
@@ -31,7 +34,7 @@ export function SalusNavigation({active}:{active:SalusTab}) {
     </a>;
   }
   return <header className="receipt-header">
-    <SalusBrand/>
+    <SalusBrand connect/>
     <nav className="receipt-navigation receipt-navigation-desktop" aria-label="Main navigation">
       {(["receipts","notifications","history"] as const).map(tabLink)}
     </nav>

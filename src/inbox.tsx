@@ -32,6 +32,7 @@ export type InboxData = {
   approvals?: ClaimApproval[];
   agentActions?: ClaimAgentAction[];
   activity?: AgentActivityItem[];
+  sampleRevenue?: {reference:string|null} | null;
   revenue?: {state: "running" | "saving" | "saved" | "sign_in" | "review" | "unknown" | "unavailable"} | null;
 };
 

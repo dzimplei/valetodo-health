@@ -55,7 +55,7 @@ export async function runClaimAgent(handler:PortalTool,mode:"insurance"|"revenue
   if (!claimProviderReady()) throw new Error("The claim service is unavailable.");
   const task=mode==="revenue"
     ? caseInfo?.sandbox
-      ? "Use the Sample Revenue sandbox. Add the test receipt, then choose the listed Submit test tax credit action after the receipt is saved. The final action requests the user's approval."
+      ? "Use the Sample Revenue sandbox. Add the test receipt. When the sandbox is ready to submit the tax credit, Salus asks the user to approve it."
       : "Prepare only this receipt in Receipts Tracker. Select the listed save action to request the user's final approval. Pause for login, an unfamiliar step or a declaration. Do not sign a return."
     : instructions;
   let done=false;

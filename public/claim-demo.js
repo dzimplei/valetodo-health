@@ -1,4 +1,4 @@
-export function bindClaimDemo(root, {receipt} = {}) {
+export function bindClaimDemo(root, {receipt,taxOnly=false} = {}) {
   const form = root.querySelector("#sample-claim");
   if (!form) return;
   const lifecycle = new AbortController();
@@ -37,7 +37,8 @@ export function bindClaimDemo(root, {receipt} = {}) {
     approveButton.disabled = false;
     declineButton.disabled = false;
     approvalPanel.hidden = false;
-    status.textContent = insurer ? "The insurer test is ready for approval." : "The Revenue test needs a separate approval.";
+    status.textContent = insurer ? "The insurer test is ready for approval." :
+      taxOnly ? "The Revenue test is ready for approval." : "The Revenue test needs a separate approval.";
     approvalTitle.tabIndex = -1;
     approvalTitle.focus();
   }
@@ -107,12 +108,14 @@ export function bindClaimDemo(root, {receipt} = {}) {
     if (result.tax?.reference) {
       root.querySelector("#sample-revenue-reference").textContent = result.tax.reference;
       revenueOutcome.hidden = false;
+      outcome.hidden = false;
     }
     if (result.tax?.preview) showBrowser(result.tax.preview,"revenue");
     else if (result.preview) showBrowser(result.preview,"insurer");
     cursor.hidden = true;
     status.textContent = result.tax?.reference ?
-      "Salus completed the insurer and Revenue tests." : "Insurer test submitted. Revenue test unconfirmed.";
+      taxOnly ? "Salus completed the Revenue test." : "Salus completed the insurer and Revenue tests." :
+      "Insurer test submitted. Revenue test unconfirmed.";
   }
 
   async function watchRun(response) {
@@ -147,7 +150,7 @@ export function bindClaimDemo(root, {receipt} = {}) {
             status.textContent = "Insurer test submitted. Codex is opening Revenue for the remaining expense…";
           } else if (update.stage === "stopped") {
             const message = update.reason === "expired" ? "Approval expired." : "Test stopped.";
-            status.textContent = message + (insurerSubmitted ? " The insurer test was submitted. Revenue was skipped." : " The insurer test is still a draft.");
+            status.textContent = taxOnly ? message : message + (insurerSubmitted ? " The insurer test was submitted. Revenue was skipped." : " The insurer test is still a draft.");
             return;
           } else if (update.stage === "finished") {
             showRevenue(update.result);
@@ -180,11 +183,11 @@ export function bindClaimDemo(root, {receipt} = {}) {
     cursor.hidden = true;
     if (confirmationUrl) URL.revokeObjectURL(confirmationUrl);
     confirmationUrl = undefined;
-    status.textContent = "Salus is handling this…";
+    status.textContent = taxOnly ? "Codex is opening the Revenue sandbox…" : "Salus is handling this…";
     try {
       const payload=guest ? "{}" : new FormData(form);
       if (receipt && payload instanceof FormData) payload.set("file",receipt);
-      const response = await fetch("/inbox/claim-demo", {
+      const response = await fetch(form.action, {
         method:"POST", body:payload, signal,
         headers:{Accept:"application/x-ndjson",...(guest?{"Content-Type":"application/json"}:{})},
       });
@@ -205,7 +208,7 @@ export function bindClaimDemo(root, {receipt} = {}) {
         confirmation.alt = browserTitle.textContent;
       }
       cursor.hidden = true;
-      button.disabled = false;
+      button.disabled = taxOnly && !revenueOutcome.hidden;
     }
   }, {signal});
   return () => {
