@@ -272,6 +272,15 @@ async function changeInbox(request: Request, action: string | null, scope?: stri
       return await receiveSignal({...event.data,confirmed:!category.quiet},user,!category.quiet);
     }
     if (action === "update") return await updateVisit(body, user);
+    if (action === "payout-reason") {
+      if (request.headers.get("Origin")!==new URL(request.url).origin) return failure("Record the reason from Salus.",403);
+      const parsed = z.object({id:visitId,reason:z.string().trim().max(240)}).safeParse(body);
+      if (!parsed.success) return failure("Enter the insurer’s reason in 240 characters or fewer.");
+      const {id,reason}=parsed.data;
+      const result=await db().prepare("UPDATE visits SET reason=? WHERE id=? AND owner=? AND status IN ('settled','no_reimbursement')")
+        .bind(reason || null,id,user).run();
+      return result.meta.changes ? json({id}) : failure("Recorded payout not found.",404);
+    }
     if (action === "claim-approval") {
       if (request.headers.get("Origin")!==new URL(request.url).origin) return failure("Respond to the approval from Salus.",403);
       return decideClaimApproval(body,accountId(),"visit")

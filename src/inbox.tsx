@@ -3,7 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Heading } from "@astryxdesign/core/Text";
 import { SalusNavigation } from "./salus-ui";
-import { insurers, type Insurer } from "./insurers";
+import type { Insurer } from "./insurers";
 import type { CopilotTrace } from "./copilot-session";
 import type { ClaimApproval } from "./claim-approval";
 import type { AgentActivityItem } from "./agent-activity";
@@ -18,6 +18,7 @@ export type Visit = {
   reference: string | null;
   insurer: Insurer | null;
   reimbursed: number | null;
+  reason: string | null;
   tax_eligible: number | null;
   revenue_state: "running" | "saving" | "saved" | "sign_in" | "review" | "unknown" | "unavailable" | null;
 };
@@ -37,6 +38,7 @@ export type InboxData = {
 export const date = new Intl.DateTimeFormat("en-IE", {dateStyle:"medium",timeZone:"Europe/Dublin"});
 export const day = new Intl.DateTimeFormat("en-CA", {year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Europe/Dublin"});
 const euro = new Intl.NumberFormat("en-IE", {style:"currency",currency:"EUR"});
+const percent = new Intl.NumberFormat("en-IE", {style:"percent",maximumFractionDigits:1});
 export const money = (cents:number) => euro.format(cents / 100);
 export const toCents = (value:FormDataEntryValue | null) => value === null || value === "" ? undefined : Math.round(Number(value) * 100);
 export function unreimbursed(visit:Visit) {
@@ -47,6 +49,18 @@ export function unreimbursed(visit:Visit) {
 export function insurerPaid(visit:Visit) {
   if (visit.status === "no_reimbursement") return 0;
   return visit.status === "settled" || visit.status === "reimbursement_pending" ? visit.reimbursed : null;
+}
+
+export function payoutExplanation(visit:Visit) {
+  const paid = insurerPaid(visit);
+  if (paid === null) return null;
+  const reason = visit.reason && visit.reason !== "No insurer reimbursement received." ? visit.reason : null;
+  const balance = visit.amount === null ? null : Math.max(0,visit.amount-paid);
+  const partial = visit.status === "reimbursement_pending";
+  const coverage = visit.amount !== null && visit.amount > 0 && paid <= visit.amount
+    ? `${percent.format(paid/visit.amount)} covered${partial ? " so far" : ""}` : null;
+  const breakdown = [coverage,balance === null ? null : `${money(balance)} left after insurance`].filter(Boolean).join(" · ");
+  return {breakdown,reason};
 }
 
 export function insuranceStatus(visit:Visit, state?:string) {
@@ -102,7 +116,7 @@ export function ReceiptImage({file,thumbnail=false}:{file:Attachment;thumbnail?:
     loading="lazy" decoding="async" onError={()=>setFailed(true)}/>;
 }
 
-export default function History({insurance=false}:{insurance?:boolean}) {
+export default function History() {
   const [data, setData] = useState<InboxData>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -128,45 +142,45 @@ export default function History({insurance=false}:{insurance?:boolean}) {
     if (!firstFile.has(file.visit_id)) firstFile.set(file.visit_id,file);
   }
   const runs = new Map(data?.claims?.runs.map(run=>[run.visit_id,run]));
-  const claims = insurance ? receipts.filter(visit=>visit.insurer || visit.reference || runs.has(visit.id) || insurerPaid(visit)!==null) : receipts;
   const insuranceTotal = receipts.reduce((total,visit)=>total+(insurerPaid(visit) ?? 0),0);
   const taxTotal = data?.billing?.taxTotal ?? 0;
   return <main className="app receipt-app receipt-workspace">
-    <SalusNavigation active={insurance ? "insurance" : "history"}/>
+    <SalusNavigation active="history"/>
     <header className="receipt-heading">
-      <Heading level={1}>{insurance ? "Insurance" : "History"}</Heading>
-      {!insurance && <Button label="Add receipt" variant="primary" size="lg" href="/inbox"/>}
+      <Heading level={1}>History</Heading>
+      <Button label="Add receipt" variant="primary" size="lg" href="/inbox"/>
     </header>
     {error && <p className="error" role="alert">{error}</p>}
-    {!data && !error && <p className="meta" role="status">Loading {insurance ? "insurance" : "history"}…</p>}
+    {!data && !error && <p className="meta" role="status">Loading history…</p>}
     {data && <Card className="receipt-panel savings-summary">
-      <Heading level={2}>{insurance ? "Insurance paid back" : "Total savings"}</Heading>
-      <strong className="savings-total">{money(insurance ? insuranceTotal : insuranceTotal+taxTotal)}</strong>
-      {insurance ? <p className="meta">Reimbursements recorded for your claims.</p> : <dl className="savings-breakdown">
+      <Heading level={2}>Total savings</Heading>
+      <strong className="savings-total">{money(insuranceTotal+taxTotal)}</strong>
+      <dl className="savings-breakdown">
         <div><dt>Insurer payments</dt><dd>{money(insuranceTotal)}</dd></div>
         <div><dt>Tax relief received</dt><dd>{money(taxTotal)}</dd></div>
-      </dl>}
+      </dl>
     </Card>}
-    {data && claims.length === 0 && <p className="meta">{insurance ? "No insurer claims yet." : "No receipt history yet."}</p>}
-    {claims.length > 0 && <ul className="receipt-list">
-      {claims.map(visit => {
+    {data && receipts.length === 0 && <p className="meta">No receipt history yet.</p>}
+    {receipts.length > 0 && <ul className="receipt-list">
+      {receipts.map(visit => {
         const file = firstFile.get(visit.id);
         const run = runs.get(visit.id);
-        const provider = visit.insurer ?? run?.insurer;
         const paid = insurerPaid(visit);
-        const tax = !insurance && taxStatus(visit);
+        const payout = payoutExplanation(visit);
+        const tax = taxStatus(visit);
         return <li key={visit.id}><a href={`/inbox?visit=${visit.id}${file ? "" : "&upload=1"}`}>
           {file && <ReceiptImage key={file.id} file={file} thumbnail/>}
-          <span className="receipt-list-details"><strong>{visit.provider}</strong>
+          <span><strong>{visit.provider}</strong>
             <small className="meta">{date.format(new Date(visit.occurred_at))} · {insuranceStatus(visit, run?.state)}</small>
-            {insurance && provider && <small className="meta">{insurers[provider].name}</small>}
             {tax && <small className="meta">{tax}</small>}</span>
           <span className="receipt-list-amounts">
-            {visit.amount !== null && <strong>{insurance ? "Paid " : ""}{money(visit.amount)}</strong>}
-            {paid !== null && <small className="receipt-list-reimbursement">Insurer paid {money(paid)}</small>}
-            {insurance && paid !== null && visit.amount !== null && visit.amount > 0 &&
-              <small className="meta">{Math.round(100*paid/visit.amount)}% covered{visit.status === "reimbursement_pending" ? " so far" : ""}</small>}
+            {visit.amount !== null && <strong>{money(visit.amount)}</strong>}
+            {paid !== null && <small className="receipt-list-reimbursement">Insurer paid {money(paid)}{visit.status === "reimbursement_pending" ? " so far" : ""}</small>}
           </span>
+          {(payout?.breakdown || payout?.reason) && <span className="receipt-list-payout">
+            {payout.breakdown && <small className="meta">{payout.breakdown}</small>}
+            {payout.reason && <small className="meta">Insurer’s reason: {payout.reason}</small>}
+          </span>}
         </a></li>;
       })}
     </ul>}

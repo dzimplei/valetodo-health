@@ -415,11 +415,12 @@ body:has(.salus-shell){display:flow-root;min-height:100dvh}
 .receipt-demo-confirmation[hidden]{display:none}
 .receipt-list{list-style:none;padding:0;margin-top:0;overflow:hidden}
 .receipt-list li+li{border-top:1px solid var(--line)}
-.receipt-list a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;padding:12px 16px;text-decoration:none;color:var(--ink)}
+.receipt-list a{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 12px;min-height:58px;padding:12px 16px;text-decoration:none;color:var(--ink)}
+.receipt-list a:has(.receipt-thumbnail){grid-template-columns:auto minmax(0,1fr) auto}
 .receipt-list a:is(:hover,:focus-visible){background:var(--selection)}
 .receipt-list a>span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
-.receipt-list-details{flex:1}
 .receipt-list-amounts{text-align:end}
+.receipt-list-payout{grid-column:1/-1}
 .receipt-list-reimbursement{color:var(--color-text-teal);font-weight:var(--font-weight-semibold)}
 .receipt-thumbnail{width:clamp(36px,12vw,52px);aspect-ratio:1;object-fit:cover;object-position:top;flex:none;border:1px solid var(--line);border-radius:var(--radius-element)}
 .receipt-originals figure{display:grid;gap:var(--spacing-2);margin:0}
@@ -454,7 +455,7 @@ input[type="checkbox"]{appearance:auto;accent-color:var(--color-accent)}
   .receipt-navigation-desktop{display:none}
   .receipt-navigation-mobile{
     position:fixed;z-index:10;inset:auto 0 0;
-    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;
     padding:0 max(var(--spacing-3),env(safe-area-inset-right,0px)) calc(var(--spacing-2) + env(safe-area-inset-bottom,0px)) max(var(--spacing-3),env(safe-area-inset-left,0px));
     border-top:1px solid var(--line);background:var(--color-background-surface);box-shadow:var(--shadow-low);
   }

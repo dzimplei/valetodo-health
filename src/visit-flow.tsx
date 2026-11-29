@@ -7,7 +7,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Heading } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Plus } from "lucide-react";
-import { date, day, insurerPaid, insuranceStatus, money, ReceiptImage, request, toCents, unreimbursed, type Attachment, type InboxData, type Visit } from "./inbox";
+import { date, day, insurerPaid, insuranceStatus, money, payoutExplanation, ReceiptImage, request, toCents, unreimbursed, type Attachment, type InboxData, type Visit } from "./inbox";
 import { SalusNavigation } from "./salus-ui";
 import { insurers, revenuePortal, treatments, type Insurer } from "./insurers";
 import type { ReceiptReading } from "./claim-agent";
@@ -252,12 +252,13 @@ function InsurerOutcome({visit, insurer, waiting, reload}:{visit:Visit;insurer:I
     setPending(true);
     setError("");
     const values = new FormData(event.currentTarget);
+    const reason = String(values.get("reason") ?? "").trim();
     try {
       const fields = uncertain || (!waiting && resolution === "submitted")
         ? {status:resolution,insurer,reference:resolution === "submitted" ? values.get("reference") : undefined,
             reason:resolution === "receipt_received" ? values.get("reason") : undefined}
         : {status:waiting ? "settled" : "no_reimbursement",amount:visit.amount ?? toCents(values.get("amount")),
-            reimbursed:waiting ? toCents(values.get("reimbursed")) : 0,reason:waiting ? undefined : "No insurer reimbursement received."};
+            reimbursed:waiting ? toCents(values.get("reimbursed")) : 0,reason:reason || (waiting ? undefined : "No insurer reimbursement received.")};
       await request("?action=update", {id:visit.id,...fields,insurer:insurer ?? undefined});
       await reload();
     } catch (problem) { setError(problemText(problem)); }
@@ -275,8 +276,34 @@ function InsurerOutcome({visit, insurer, waiting, reload}:{visit:Visit;insurer:I
       {!waiting && resolution === "receipt_received" && <label>What did you verify?<input name="reason" required maxLength={240}/></label>}
       {(waiting || resolution === "no_reimbursement") && visit.amount === null && <label>Amount paid (€)<input name="amount" required type="number" min="0" max="100000" step=".01"/></label>}
       {waiting && <label>Final payout (€)<input name="reimbursed" required type="number" min="0" max={visit.amount === null ? 100000 : visit.amount / 100} step=".01"/></label>}
+      {(waiting || resolution === "no_reimbursement") && <label>Reason given by the insurer (optional)<input name="reason" maxLength={240}/></label>}
       {error && <p className="error" role="alert">{error}</p>}
       <Button variant="primary" size="lg" type="submit" isDisabled={pending} label="Save outcome"/>
+    </form>
+  </details>;
+}
+
+function PayoutReason({visit,reason,reload}:{visit:Visit;reason:string|null;reload:()=>Promise<void>}) {
+  const [status,setStatus] = useState("");
+  const [saving,setSaving] = useState(false);
+  async function save(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const note = new FormData(event.currentTarget).get("reason");
+    setStatus("");
+    setSaving(true);
+    try {
+      await request("?action=payout-reason",{id:visit.id,reason:note});
+      await reload();
+      setStatus("Reason saved.");
+    } catch (error) { setStatus(problemText(error)); }
+    finally { setSaving(false); }
+  }
+  return <details className="receipt-options">
+    <summary>{reason ? "Edit insurer’s reason" : "Add insurer’s reason"}</summary>
+    <form className="form" onSubmit={save}>
+      <label>Reason given by the insurer<input name="reason" defaultValue={reason ?? ""} maxLength={240}/></label>
+      <Button variant="primary" size="lg" type="submit" label="Save reason" isDisabled={saving}/>
+      <p className="meta" role="status">{status}</p>
     </form>
   </details>;
 }
@@ -295,6 +322,7 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
   const uncertain = visit.status === "submission_unknown";
   const final = unreimbursed(visit);
   const paid = insurerPaid(visit);
+  const payout = payoutExplanation(visit);
   const portal = insurer && insurer !== "other" && data.claims?.browser
     ? `/inbox/private-browser?provider=${insurer}&open=1&visit=${visit.id}&receipt=${file.id}${state==="sign_in"?"&signin=1":""}`
     : insurer ? insurers[insurer].claims : undefined;
@@ -329,7 +357,11 @@ function Insurance({visit, file, data, reload}:{visit:Visit;file:Attachment;data
   return <ClaimSection title="Insurance" status={approval ? "Waiting for your approval" : insuranceStatus(visit, state)}>
     {approval && <ClaimApprovalControls key={approval.id} approval={approval} recipient={approval.provider ? insurers[approval.provider].name : "Insurer"} reload={reload}/>}
     {visit.reference && <p className="meta">Reference {visit.reference}</p>}
+    {visit.status === "submitted" && visit.amount !== null && <p className="meta">Claim sent for {money(visit.amount)}. The insurer will confirm what it covers.</p>}
     {paid !== null && <p>Insurer paid {money(paid)}{visit.status === "reimbursement_pending" ? " so far" : ""}</p>}
+    {payout?.breakdown && <p className="meta">{payout.breakdown}</p>}
+    {payout?.reason && <p className="meta">Insurer’s reason: {payout.reason}</p>}
+    {payout && !waiting && <PayoutReason key={visit.id} visit={visit} reason={payout.reason} reload={reload}/>}
     {waiting && !running && <InsurerOutcome visit={visit} insurer={insurer} waiting reload={reload}/>}
     {final === null && !waiting && !running && <>
       {needsPortal && portal && <Button size="lg" href={portal} label={state === "sign_in" ? "Sign in to insurer" : "Open insurer"}/>}
@@ -505,6 +537,7 @@ function SampleClaimBrowser({portal,receipt,onBack}:{portal?:string;receipt?:Fil
         <div><dt>Sample claim reference</dt><dd id="sample-reference"/></div>
         <div><dt>Receipt amount</dt><dd id="sample-paid"/></div>
         <div><dt>Sample insurer settlement</dt><dd id="sample-settlement"/></div>
+        <div><dt>Why this amount</dt><dd id="sample-coverage"/></div>
         <div><dt>Expense for Revenue review</dt><dd id="sample-unreimbursed"/></div>
         <div id="sample-revenue-outcome" hidden><dt>Revenue test reference</dt><dd id="sample-revenue-reference"/></div>
       </dl>

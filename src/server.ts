@@ -325,6 +325,7 @@ ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
 <div><dt>Sample claim reference</dt><dd id="sample-reference"></dd></div>
 <div><dt>Receipt amount</dt><dd id="sample-paid"></dd></div>
 <div><dt>Sample insurer settlement</dt><dd id="sample-settlement"></dd></div>
+<div><dt>Why this amount</dt><dd id="sample-coverage"></dd></div>
 <div><dt>Expense for Revenue review</dt><dd id="sample-unreimbursed"></dd></div>
 <div id="sample-revenue-outcome" hidden><dt>Revenue test reference</dt><dd id="sample-revenue-reference"></dd></div>
 </dl></div></section>
@@ -524,7 +525,8 @@ ${renderButton({label:"Stop here",type:"button",id:"sample-decline"})}
       if (path === "/privacy-demo") return send(res,200,html(privacyDemoPage(),'<script type="module" src="/inbox/privacy-demo.js"></script>'),"text/html; charset=utf-8");
       const view=url.searchParams.get("view");
       const next=path==="/" ? view : path.slice(1);
-      if (next==="history" || next==="notifications" || next==="insurance") {
+      if (next==="insurance") return send(res,303,"","text/plain",{Location:"/inbox?view=history"});
+      if (next==="history" || next==="notifications") {
         if (!account || !withTenant(account.id,setupComplete)) {
           return send(res,303,"","text/plain",{Location:(account ? "/inbox/connections" : "/inbox")+"?next="+next});
         }

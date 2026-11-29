@@ -97,6 +97,8 @@ export function bindClaimDemo(root, {receipt} = {}) {
     for (const field of ["paid", "settlement", "unreimbursed"]) {
       root.querySelector("#sample-" + field).textContent = money.format(result[field] / 100);
     }
+    const coverage = root.querySelector("#sample-coverage");
+    if (coverage) coverage.textContent = `The sample plan covers 60% of the receipt. ${money.format(result.unreimbursed / 100)} is left after insurance.`;
     showBrowser(result.preview,"insurer");
     outcome.hidden = false;
   }
