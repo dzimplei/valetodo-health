@@ -29,7 +29,6 @@ export function googleStatus() {
     gmail:{
       enabled:enabled("gmail"),
       status:privateJson<Connection>(dataFile("gmail"))?.status??"inactive",
-      pilotOnly:process.env.VALETODO_GMAIL_ENABLED==="pilot",
     },
   };
 }

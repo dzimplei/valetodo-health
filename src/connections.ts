@@ -95,6 +95,7 @@ function connectorButtons(privateLinks:boolean, showWallet=false, showSelectedIn
   return `<section class="connector-launcher" id="google-connection" aria-label="Connections">
 <div class="connector-tiles">
 ${(["gmail","calendar"] as const).map(source=>{
+  if (source==="gmail" && !google.gmail.enabled) return "";
   const name=source==="gmail" ? "Gmail" : "Google Calendar";
   const state=google[source].enabled ? google[source].status : "unavailable";
   const label=state==="connected" ? name+" connected" : (state==="reconnect" ? "Reconnect " : "Connect ")+name;
@@ -181,9 +182,8 @@ function setupSources(settings:ConnectionSettings) {
   const names={gmail:"Gmail",calendar:"Google Calendar"} as const;
   const rows=(["gmail","calendar"] as const).map(source=>{
     const connection=settings.google[source];
-    const unavailable=source==="gmail" && settings.google.gmail.pilotOnly
-      ? "Limited pilot pending Google verification" : "Temporarily unavailable";
-    const status=!connection.enabled ? unavailable : connection.status==="connected" ? "Connected"
+    if (source==="gmail" && !connection.enabled) return "";
+    const status=!connection.enabled ? "Temporarily unavailable" : connection.status==="connected" ? "Connected"
       : connection.status==="reconnect" ? "Reconnect needed" : "";
     const control=connection.enabled && connection.status!=="connected"
       ? renderButton({label:(connection.status==="reconnect" ? "Reconnect " : "Connect ")+names[source],
@@ -203,7 +203,7 @@ ${renderButton({label:"Set up iPhone Shortcut",id:"wallet-connect",size:"md"})}
 </li></ul>
 <p id="google-outcome" role="status" class="meta" hidden></p>
 ${settings.setup.complete && Object.values(settings.google).some(connection=>connection.status==="connected")
-    ? '<button type="button" class="secondary" id="google-disconnect">Disconnect Gmail and Calendar</button>' : ""}
+    ? '<button type="button" class="secondary" id="google-disconnect">Disconnect Google</button>' : ""}
 ${renderButton({label:"Disconnect Apple Wallet",id:"wallet-disconnect",hidden:!settings.wallet})}
 <div id="wallet-details" hidden>
 <label>Authorization header<input id="wallet-token" type="text" readonly></label>
